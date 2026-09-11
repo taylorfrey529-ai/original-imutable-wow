@@ -51,6 +51,21 @@ if [[ $dpkg_rc -ne 0 ]]; then
 fi
 dpkg --audit > "$EVIDENCE/dpkg-audit.txt"
 
+# A raw dpkg bootstrap inside a minimal container can leave the trust store
+# unmaterialized even though ca-certificates is installed. Rebuild it explicitly;
+# never bypass Git TLS verification.
+phase=ca-trust-bootstrap
+update-ca-certificates --fresh > "$EVIDENCE/ca-certificates.txt" 2>&1
+CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+[[ -r "$CA_BUNDLE" && -s "$CA_BUNDLE" ]]
+export SSL_CERT_FILE="$CA_BUNDLE"
+export GIT_SSL_CAINFO="$CA_BUNDLE"
+git config --global http.sslCAInfo "$CA_BUNDLE"
+{
+  echo "ca_bundle=$CA_BUNDLE"
+  sha256sum "$CA_BUNDLE"
+} > "$EVIDENCE/ca-bundle.env"
+
 source "$LOCK"
 [[ "$CORE_NAME" == TrinityCore ]]
 [[ "$CORE_BRANCH" == 3.3.5 ]]
