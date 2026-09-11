@@ -4,6 +4,7 @@ binutils-x86-64-linux-gnu_2.44-3_amd64.deb: OK
 binutils_2.44-3_amd64.deb: OK
 build-essential_12.12_amd64.deb: OK
 bzip2_1.0.8-6_amd64.deb: OK
+ca-certificates_20250419_all.deb: OK
 cmake-data_3.31.6-2_all.deb: OK
 cmake_3.31.6-2_amd64.deb: OK
 cpp-14-x86-64-linux-gnu_14.2.0-19_amd64.deb: OK
@@ -158,6 +159,7 @@ mariadb-server_1%3a11.8.6-0+deb13u1_amd64.deb: OK
 mysql-common_5.8+1.1.1_all.deb: OK
 ninja-build_1.12.1-1_amd64.deb: OK
 openssl-provider-legacy_3.5.7-1~deb13u2_amd64.deb: OK
+openssl_3.5.7-1~deb13u2_amd64.deb: OK
 patch_2.8-2_amd64.deb: OK
 perl-modules-5.40_5.40.1-6_all.deb: OK
 perl_5.40.1-6_amd64.deb: OK

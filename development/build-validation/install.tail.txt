@@ -1,0 +1,15 @@
+-- Install configuration: "RelWithDebInfo"
+-- Installing: /work/install/bin/authserver
+-- Set non-toolchain portion of runtime path of "/work/install/bin/authserver" to "/work/install/lib"
+-- Installing: /work/install/etc/authserver.conf.dist
+-- Installing: /work/install/bin/worldserver
+-- Set non-toolchain portion of runtime path of "/work/install/bin/worldserver" to "/work/install/lib"
+-- Installing: /work/install/etc/worldserver.conf.dist
+-- Installing: /work/install/bin/mapextractor
+-- Set non-toolchain portion of runtime path of "/work/install/bin/mapextractor" to "/work/install/lib"
+-- Installing: /work/install/bin/vmap4assembler
+-- Set non-toolchain portion of runtime path of "/work/install/bin/vmap4assembler" to "/work/install/lib"
+-- Installing: /work/install/bin/vmap4extractor
+-- Set non-toolchain portion of runtime path of "/work/install/bin/vmap4extractor" to "/work/install/lib"
+-- Installing: /work/install/bin/mmaps_generator
+-- Set non-toolchain portion of runtime path of "/work/install/bin/mmaps_generator" to "/work/install/lib"
