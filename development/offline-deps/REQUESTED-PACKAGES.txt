@@ -5,6 +5,7 @@
 cmake
 ninja-build
 git
+ca-certificates
 #
 # Compiler development runtime
 build-essential

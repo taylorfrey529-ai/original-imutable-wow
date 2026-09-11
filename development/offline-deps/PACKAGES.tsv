@@ -5,6 +5,7 @@ binutils-common	2.44-3	amd64	binutils-common_2.44-3_amd64.deb
 binutils-x86-64-linux-gnu	2.44-3	amd64	binutils-x86-64-linux-gnu_2.44-3_amd64.deb
 build-essential	12.12	amd64	build-essential_12.12_amd64.deb
 bzip2	1.0.8-6	amd64	bzip2_1.0.8-6_amd64.deb
+ca-certificates	20250419	all	ca-certificates_20250419_all.deb
 cmake	3.31.6-2	amd64	cmake_3.31.6-2_amd64.deb
 cmake-data	3.31.6-2	all	cmake-data_3.31.6-2_all.deb
 cpp	4:14.2.0-1	amd64	cpp_4%3a14.2.0-1_amd64.deb
@@ -158,6 +159,7 @@ mariadb-server-compat	1:11.8.6-0+deb13u1	all	mariadb-server-compat_1%3a11.8.6-0+
 mariadb-server-core	1:11.8.6-0+deb13u1	amd64	mariadb-server-core_1%3a11.8.6-0+deb13u1_amd64.deb
 mysql-common	5.8+1.1.1	all	mysql-common_5.8+1.1.1_all.deb
 ninja-build	1.12.1-1	amd64	ninja-build_1.12.1-1_amd64.deb
+openssl	3.5.7-1~deb13u2	amd64	openssl_3.5.7-1~deb13u2_amd64.deb
 openssl-provider-legacy	3.5.7-1~deb13u2	amd64	openssl-provider-legacy_3.5.7-1~deb13u2_amd64.deb
 patch	2.8-2	amd64	patch_2.8-2_amd64.deb
 perl	5.40.1-6	amd64	perl_5.40.1-6_amd64.deb
