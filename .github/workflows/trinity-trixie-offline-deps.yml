@@ -1,6 +1,11 @@
 name: TrinityCore Trixie offline dependencies
 
 on:
+  push:
+    branches:
+      - development/trinity-trixie-bootstrap
+    paths:
+      - .github/workflows/trinity-trixie-offline-deps.yml
   workflow_dispatch:
 
 permissions:
@@ -26,6 +31,7 @@ jobs:
             cmake \
             ninja-build \
             git \
+            ca-certificates \
             build-essential \
             gcc \
             g++ \
@@ -63,7 +69,7 @@ jobs:
             esac
           done
           for pkg in \
-            cmake ninja-build git build-essential gcc g++ make binutils libc6-dev \
+            cmake ninja-build git ca-certificates build-essential gcc g++ make binutils libc6-dev \
             libstdc++-14-dev libgcc-14-dev \
             libboost-filesystem-dev libboost-program-options-dev libboost-regex-dev libboost-locale-dev \
             libssl-dev libreadline-dev libncurses-dev libbz2-dev \
@@ -99,10 +105,11 @@ jobs:
           # World of Warcraft Linux / TrinityCore / Debian Trixie
           # Requested offline build + database package roles
           #
-          # Tooling
+          # Tooling / secure source transport
           cmake
           ninja-build
           git
+          ca-certificates
           #
           # Compiler development runtime
           build-essential
@@ -186,5 +193,5 @@ jobs:
             echo 'Dependency cache already current.'
             exit 0
           fi
-          git commit -m 'Attach complete Trixie build and database dependency cache'
+          git commit -m 'Attach CA trust to complete Trixie dependency cache'
           git push origin HEAD:development/trinity-trixie-bootstrap
