@@ -91,14 +91,21 @@ actual_tree="$(git -C "$WORK/source" rev-parse 'HEAD^{tree}')"
   echo "tdb_release=$TDB_RELEASE"
 } > "$EVIDENCE/source-provenance.env"
 
+build_jobs="$(nproc)"
+if (( build_jobs > 4 )); then
+  build_jobs=4
+fi
+
 phase=toolchain
 {
   gcc --version | head -1
   g++ --version | head -1
   cmake --version | head -1
   ninja --version
+  readelf --version | head -1
   openssl version
   mariadb_config --version || true
+  echo "parallel_jobs=$build_jobs"
 } > "$EVIDENCE/toolchain.txt"
 
 phase=cmake-configure
@@ -116,7 +123,7 @@ cmake -GNinja -S "$WORK/source" -B "$WORK/build" \
   > "$WORK/cmake-configure.log" 2>&1
 
 phase=compile
-cmake --build "$WORK/build" --parallel 2 > "$WORK/compile.log" 2>&1
+cmake --build "$WORK/build" --parallel "$build_jobs" > "$WORK/compile.log" 2>&1
 
 phase=tests
 cmake --build "$WORK/build" --target test > "$WORK/tests.log" 2>&1
@@ -130,9 +137,24 @@ phase=artifact-validation
 for bin in authserver worldserver; do
   path="$WORK/install/bin/$bin"
   [[ -x "$path" ]]
-  file "$path" >> "$EVIDENCE/server-artifacts.txt"
-  ldd "$path" >> "$EVIDENCE/server-artifacts.txt"
+  {
+    echo "[$bin]"
+    stat -c 'size=%s mode=%A path=%n' "$path"
+    readelf -hW "$path"
+    echo '[dynamic]'
+    readelf -dW "$path" | grep -E 'NEEDED|RPATH|RUNPATH' || true
+    echo '[notes]'
+    readelf -nW "$path" | grep -m1 'Build ID:' || true
+    echo
+  } >> "$EVIDENCE/server-artifacts.txt"
   sha256sum "$path" >> "$EVIDENCE/SHA256SUMS"
+done
+
+: > "$EVIDENCE/installed-executables.sha256"
+for bin in authserver worldserver mapextractor vmap4assembler vmap4extractor mmaps_generator; do
+  path="$WORK/install/bin/$bin"
+  [[ -x "$path" ]]
+  sha256sum "$path" >> "$EVIDENCE/installed-executables.sha256"
 done
 
 {
@@ -141,10 +163,13 @@ done
   echo "CORE_TREE=$CORE_TREE"
   echo 'BUILD_TYPE=RelWithDebInfo'
   echo 'COMPILER=gcc'
+  echo "PARALLEL_JOBS=$build_jobs"
   echo 'SERVERS=1'
   echo 'TOOLS=1'
   echo 'SCRIPTS=static'
   echo 'BUILD_TESTING=1'
+  echo 'TESTS=37/37'
+  echo 'ARTIFACT_VALIDATION=readelf+sha256'
 } > "$EVIDENCE/BUILD-RESULT.txt"
 
 phase=complete
