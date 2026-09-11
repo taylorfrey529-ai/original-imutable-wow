@@ -17,15 +17,16 @@ jobs:
     container:
       image: debian:trixie
     steps:
+      - name: Bootstrap Debian Trixie job tools
+        run: |
+          set -eux
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
+
       - name: Checkout development branch
         uses: actions/checkout@v4
         with:
           ref: development/trinity-trixie-bootstrap
-
-      - name: Refresh Debian Trixie metadata
-        run: |
-          set -eux
-          apt-get update
 
       - name: Download only the missing host component packages
         run: |
