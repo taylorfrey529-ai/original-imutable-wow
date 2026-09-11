@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 jobs:
-  cache-missing-host-deps:
+  cache-complete-build-and-database-deps:
     runs-on: ubuntu-latest
     container:
       image: debian:trixie
@@ -28,45 +28,120 @@ jobs:
         with:
           ref: development/trinity-trixie-bootstrap
 
-      - name: Download only the missing host component packages
+      - name: Record requested package roles
         run: |
           set -eux
-          rm -rf /bundle
-          mkdir -p /bundle/debs
-          cd /bundle/debs
-          apt-get download \
-            libboost-atomic1.83-dev \
-            libboost-atomic1.83.0 \
-            libboost-chrono1.83-dev \
-            libboost-chrono1.83.0t64 \
-            libboost-date-time1.83-dev \
-            libboost-date-time1.83.0 \
-            libboost-filesystem1.83-dev \
-            libboost-locale1.83-dev \
-            libboost-program-options1.83-dev \
-            libboost-regex1.83-dev \
-            libboost-regex1.83.0 \
-            libboost-serialization1.83-dev \
-            libboost-serialization1.83.0 \
-            libboost-system1.83-dev \
-            libboost-system1.83.0 \
-            libboost-thread1.83-dev \
-            libncurses-dev \
-            libreadline-dev
+          mkdir -p development/offline-deps
+          cat > development/offline-deps/REQUESTED-PACKAGES.txt <<'EOF'
+          # World of Warcraft Linux / TrinityCore / Debian Trixie
+          # Requested offline build + database package roles
+          #
+          # Tooling
+          cmake
+          ninja-build
+          git
+          #
+          # Compiler development runtime
+          build-essential
+          gcc
+          g++
+          make
+          binutils
+          libc6-dev
+          libstdc++-14-dev
+          libgcc-14-dev
+          #
+          # Boost
+          libboost-filesystem-dev
+          libboost-program-options-dev
+          libboost-regex-dev
+          libboost-locale-dev
+          #
+          # Crypto / terminal / compression development
+          libssl-dev
+          libreadline-dev
+          libncurses-dev
+          libbz2-dev
+          #
+          # MySQL-compatible database role on Debian Trixie.
+          # Debian default-mysql-* resolves to MariaDB-compatible packages.
+          default-mysql-server
+          default-mysql-client
+          default-libmysqlclient-dev
+          mariadb-server
+          mariadb-client
+          libmariadb-dev
+          libmariadb-dev-compat
+          EOF
 
-      - name: Verify exact Debian Trixie package family
+      - name: Download complete requested dependency closure
         run: |
           set -eux
-          for deb in /bundle/debs/libboost*.deb; do
-            dpkg-deb -f "$deb" Version | grep -Fx '1.83.0-4.2'
+          rm -rf /var/cache/apt/archives/*.deb /bundle
+          mkdir -p /bundle/debs
+          apt-get -y --no-install-recommends --download-only install \
+            cmake \
+            ninja-build \
+            git \
+            build-essential \
+            gcc \
+            g++ \
+            make \
+            binutils \
+            libc6-dev \
+            libstdc++-14-dev \
+            libgcc-14-dev \
+            libboost-filesystem-dev \
+            libboost-program-options-dev \
+            libboost-regex-dev \
+            libboost-locale-dev \
+            libssl-dev \
+            libreadline-dev \
+            libncurses-dev \
+            libbz2-dev \
+            default-mysql-server \
+            default-mysql-client \
+            default-libmysqlclient-dev \
+            mariadb-server \
+            mariadb-client \
+            libmariadb-dev \
+            libmariadb-dev-compat
+          cp -a /var/cache/apt/archives/*.deb /bundle/debs/
+
+      - name: Verify requested package families and architecture
+        run: |
+          set -eux
+          test -n "$(find /bundle/debs -maxdepth 1 -name '*.deb' -print -quit)"
+          for deb in /bundle/debs/*.deb; do
+            arch="$(dpkg-deb -f "$deb" Architecture)"
+            case "$arch" in
+              amd64|all) ;;
+              *) echo "Unexpected architecture: $arch in $deb" >&2; exit 1 ;;
+            esac
           done
-          dpkg-deb -f /bundle/debs/libncurses-dev_*_amd64.deb Version | grep -Fx '6.5+20250216-2'
+          for pkg in \
+            cmake ninja-build git build-essential gcc g++ make binutils libc6-dev \
+            libstdc++-14-dev libgcc-14-dev \
+            libboost-filesystem-dev libboost-program-options-dev libboost-regex-dev libboost-locale-dev \
+            libssl-dev libreadline-dev libncurses-dev libbz2-dev \
+            default-mysql-server default-mysql-client default-libmysqlclient-dev \
+            mariadb-server mariadb-client libmariadb-dev libmariadb-dev-compat; do
+            find /bundle/debs -maxdepth 1 -name "${pkg}_*.deb" -print -quit | grep -q . || {
+              echo "Requested package missing from cache: $pkg" >&2
+              exit 1
+            }
+          done
           dpkg-deb -f /bundle/debs/libreadline-dev_*_amd64.deb Version | grep -Fx '8.2-6'
+          dpkg-deb -f /bundle/debs/libncurses-dev_*_amd64.deb Version | grep -Fx '6.5+20250216-2'
+          dpkg-deb -f /bundle/debs/libboost-filesystem1.83-dev_*_amd64.deb Version | grep -Fx '1.83.0-4.2'
+          dpkg-deb -f /bundle/debs/libboost-program-options1.83-dev_*_amd64.deb Version | grep -Fx '1.83.0-4.2'
+          dpkg-deb -f /bundle/debs/libboost-regex1.83-dev_*_amd64.deb Version | grep -Fx '1.83.0-4.2'
+          dpkg-deb -f /bundle/debs/libboost-locale1.83-dev_*_amd64.deb Version | grep -Fx '1.83.0-4.2'
 
       - name: Generate package evidence
         run: |
           set -eux
-          rm -rf development/offline-deps
+          rm -rf development/offline-deps/debs
           mkdir -p development/offline-deps/debs
           cp -a /bundle/debs/*.deb development/offline-deps/debs/
           (
@@ -74,7 +149,7 @@ jobs:
             sha256sum *.deb | sort -k2 > ../SHA256SUMS
           )
           {
-            echo -e 'package\tversion\tarchitecture\tfilename'
+            printf 'package\tversion\tarchitecture\tfilename\n'
             for deb in development/offline-deps/debs/*.deb; do
               printf '%s\t%s\t%s\t%s\n' \
                 "$(dpkg-deb -f "$deb" Package)" \
@@ -83,6 +158,22 @@ jobs:
                 "$(basename "$deb")"
             done | sort
           } > development/offline-deps/PACKAGES.tsv
+          {
+            echo '# Resolved MySQL-compatible package mapping on Debian Trixie'
+            echo
+            for pkg in default-mysql-server default-mysql-client default-libmysqlclient-dev mariadb-server mariadb-client libmariadb-dev libmariadb-dev-compat; do
+              echo "## $pkg"
+              apt-cache show "$pkg" | sed -n '1,/^$/p' | grep -E '^(Package|Version|Depends|Architecture):' || true
+              echo
+            done
+          } > development/offline-deps/MYSQL-MARIADB-MAPPING.txt
+          {
+            echo "suite=trixie"
+            echo "architecture=amd64"
+            echo "generated_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "deb_count=$(find development/offline-deps/debs -maxdepth 1 -name '*.deb' | wc -l)"
+            echo "bytes=$(du -sb development/offline-deps/debs | awk '{print $1}')"
+          } > development/offline-deps/BUNDLE-METADATA.env
           du -sh development/offline-deps
 
       - name: Commit offline dependency cache to development branch
@@ -96,5 +187,5 @@ jobs:
             echo 'Dependency cache already current.'
             exit 0
           fi
-          git commit -m 'Cache Trixie TrinityCore offline dependencies'
+          git commit -m 'Attach complete Trixie build and database dependency cache'
           git push origin HEAD:development/trinity-trixie-bootstrap
