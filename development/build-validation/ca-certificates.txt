@@ -1,0 +1,1 @@
+/repo/development/ci/trinity-trixie-build.sh: line 58: update-ca-certificates: command not found
