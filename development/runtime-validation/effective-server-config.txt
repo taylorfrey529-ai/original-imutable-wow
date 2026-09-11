@@ -1,0 +1,17 @@
+RealmServerPort = 3724
+BindIP = "127.0.0.1"
+SourceDirectory = "/work/source"
+MySQLExecutable = "/usr/bin/mysql"
+LoginDatabaseInfo = "127.0.0.1;3306;trinity;trinity;auth"
+Updates.EnableDatabases = 0
+--- world ---
+RealmID = 1
+DataDir = "/work/data"
+LoginDatabaseInfo     = "127.0.0.1;3306;trinity;trinity;auth"
+WorldDatabaseInfo     = "127.0.0.1;3306;trinity;trinity;world"
+CharacterDatabaseInfo = "127.0.0.1;3306;trinity;trinity;characters"
+WorldServerPort = 8085
+BindIP = "127.0.0.1"
+SourceDirectory = "/work/source"
+MySQLExecutable = "/usr/bin/mysql"
+Updates.EnableDatabases = 7

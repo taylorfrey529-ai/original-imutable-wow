@@ -1,5 +1,5 @@
 Installing MariaDB/MySQL system tables in '/work/mariadb-data' ...
-2026-09-11 22:32:21 0 [Warning] mariadbd: io_uring_queue_init() failed with EPERM: sysctl kernel.io_uring_disabled has the value 2, or 1 and the user of the process is not a member of sysctl kernel.io_uring_group. (see man 2 io_uring_setup).
+2026-09-11 23:24:39 0 [Warning] mariadbd: io_uring_queue_init() failed with EPERM: sysctl kernel.io_uring_disabled has the value 2, or 1 and the user of the process is not a member of sysctl kernel.io_uring_group. (see man 2 io_uring_setup).
 create_uring failed: falling back to libaio
 OK
 

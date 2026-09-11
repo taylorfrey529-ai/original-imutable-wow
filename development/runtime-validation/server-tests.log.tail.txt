@@ -77,4 +77,4 @@ Test project /work/build
 
 100% tests passed, 0 tests failed out of 37
 
-Total Test time (real) =   0.26 sec
+Total Test time (real) =   0.23 sec

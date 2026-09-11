@@ -1,0 +1,32 @@
+TrinityCore rev. f5f9bac4fa74 2026-09-10 14:31:15 +0200 (f5f9bac4fa74 branch) (Linux, x86_64, RelWithDebInfo, Static) (authserver)
+<Ctrl-C> to stop.
+
+ ______                       __
+/\__  _\       __          __/\ \__
+\/_/\ \/ _ __ /\_\    ___ /\_\ \, _\  __  __
+   \ \ \/\`'__\/\ \ /' _ `\/\ \ \ \/ /\ \/\ \
+    \ \ \ \ \/ \ \ \/\ \/\ \ \ \ \ \_\ \ \_\ \
+     \ \_\ \_\  \ \_\ \_\ \_\ \_\ \__\\/`____ \
+      \/_/\/_/   \/_/\/_/\/_/\/_/\/__/ `/___/> \
+                                 C O R E  /\___/
+https://TrinityCore.org                   \/__/
+
+Using configuration file /work/authserver.conf.
+Using SSL version: OpenSSL 3.5.7 9 Jun 2026 (library: OpenSSL 3.5.7 9 Jun 2026)
+Using Boost version: 1.83.0
+Automatic database updates are disabled for all databases!
+Opening DatabasePool 'auth'. Asynchronous connections: 1, synchronous connections: 1.
+MySQL client library: 3.4.9
+MySQL server ver: 11.8.6-MariaDB-0+deb13u1 from Debian 
+Connected to MySQL database at 127.0.0.1
+MySQL client library: 3.4.9
+MySQL server ver: 11.8.6-MariaDB-0+deb13u1 from Debian 
+Connected to MySQL database at 127.0.0.1
+DatabasePool 'auth' opened successfully. 2 total connections running.
+Started auth database connection pool.
+Loading IP Location Database...
+Added realm "Trinity" at 127.0.0.1:8085.
+Halting process...
+Closing down DatabasePool 'auth'.
+Asynchronous connections on DatabasePool 'auth' terminated. Proceeding with synchronous connections.
+All connections on DatabasePool 'auth' closed.
