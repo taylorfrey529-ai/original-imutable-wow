@@ -1,0 +1,21 @@
+
+7-Zip 25.01 (x64) : Copyright (c) 1999-2025 Igor Pavlov : 2025-08-03
+ 64-bit locale=C.UTF-8 Threads:2 OPEN_MAX:65536, ASM
+
+Scanning the drive for archives:
+1 file, 47379963 bytes (46 MiB)
+
+Extracting archive: /tdb/TDB_full_world_335.25101_2025_10_21.7z
+--
+Path = /tdb/TDB_full_world_335.25101_2025_10_21.7z
+Type = 7z
+Physical Size = 47379963
+Headers Size = 186
+Method = LZMA2:24
+Solid = -
+Blocks = 1
+
+Everything is Ok
+
+Size:       292616788
+Compressed: 47379963
