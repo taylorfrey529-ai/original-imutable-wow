@@ -69,6 +69,13 @@ jobs:
           if [ -d "$RUNNER_TEMP/trinity-runtime-evidence" ]; then
             cp -a "$RUNNER_TEMP/trinity-runtime-evidence"/. development/runtime-validation/
           fi
+          if [ -d "$RUNNER_TEMP/trinity-runtime-work" ]; then
+            for log in dpkg-install.log cmake-configure.log server-build.log; do
+              if [ -f "$RUNNER_TEMP/trinity-runtime-work/$log" ]; then
+                tail -n 1200 "$RUNNER_TEMP/trinity-runtime-work/$log" > "development/runtime-validation/$log.tail.txt"
+              fi
+            done
+          fi
           {
             echo "workflow_run_id=$GITHUB_RUN_ID"
             echo "workflow_run_number=$GITHUB_RUN_NUMBER"
