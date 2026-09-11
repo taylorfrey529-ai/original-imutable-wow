@@ -1,0 +1,110 @@
+name: MySQL 8.4 LTS Trixie runtime proof
+
+on:
+  push:
+    branches:
+      - ci/mysql84-trixie-proof
+    paths:
+      - .github/workflows/mysql84-trixie-proof.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mysql84:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    timeout-minutes: 30
+    steps:
+      - name: Bootstrap Debian Trixie
+        run: |
+          set -eux
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl gnupg git lsb-release
+          printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
+          chmod +x /usr/sbin/policy-rc.d
+
+      - name: Checkout proof branch
+        uses: actions/checkout@v4
+        with:
+          ref: ci/mysql84-trixie-proof
+
+      - name: Configure official MySQL APT repository for 8.4 LTS
+        run: |
+          set -eux
+          curl -fsSL https://dev.mysql.com/get/mysql-apt-config_0.8.40-1_all.deb -o /tmp/mysql-apt-config.deb
+          DEBIAN_FRONTEND=noninteractive dpkg -i /tmp/mysql-apt-config.deb
+          test -f /etc/apt/sources.list.d/mysql.list
+          sed -i -E 's/mysql-[0-9.]+(-lts)?/mysql-8.4-lts/g' /etc/apt/sources.list.d/mysql.list
+          grep -E 'trixie.*mysql-8.4-lts' /etc/apt/sources.list.d/mysql.list
+          apt-get update
+          apt-cache policy mysql-community-server mysql-community-server-core
+
+      - name: Install MySQL 8.4 LTS server
+        run: |
+          set -eux
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mysql-community-server
+          mysqld --version | tee /tmp/mysql-version.txt
+          grep -E 'Ver 8\.4\.' /tmp/mysql-version.txt
+
+      - name: Initialize and boot loopback-only MySQL
+        run: |
+          set -eux
+          rm -rf /tmp/mysql84-data
+          mkdir -p /tmp/mysql84-data
+          chown mysql:mysql /tmp/mysql84-data
+          mysqld --initialize-insecure --user=mysql --datadir=/tmp/mysql84-data --log-error=/tmp/mysql84-init.log
+          mysqld \
+            --user=mysql \
+            --datadir=/tmp/mysql84-data \
+            --socket=/tmp/mysql84.sock \
+            --pid-file=/tmp/mysql84.pid \
+            --port=3307 \
+            --bind-address=127.0.0.1 \
+            --skip-name-resolve \
+            --log-error=/tmp/mysql84-runtime.log &
+          for i in $(seq 1 120); do
+            if mysqladmin --protocol=socket --socket=/tmp/mysql84.sock -uroot ping >/tmp/mysql84-ping.txt 2>&1; then
+              break
+            fi
+            sleep 0.25
+          done
+          grep -F 'mysqld is alive' /tmp/mysql84-ping.txt
+          mysql --protocol=socket --socket=/tmp/mysql84.sock -uroot -Nse 'SELECT VERSION(), @@port, @@bind_address;' | tee /tmp/mysql84-runtime-query.txt
+          mysqladmin --protocol=socket --socket=/tmp/mysql84.sock -uroot shutdown
+          for i in $(seq 1 80); do
+            test ! -e /tmp/mysql84.pid && exit 0
+            sleep 0.25
+          done
+          echo 'MySQL did not shut down cleanly.' >&2
+          exit 1
+
+      - name: Commit runtime proof
+        run: |
+          set -eux
+          rm -rf development/mysql84-proof
+          mkdir -p development/mysql84-proof
+          cp /tmp/mysql-version.txt development/mysql84-proof/MYSQL-VERSION.txt
+          cp /tmp/mysql84-ping.txt development/mysql84-proof/PING.txt
+          cp /tmp/mysql84-runtime-query.txt development/mysql84-proof/RUNTIME-QUERY.txt
+          apt-cache policy mysql-community-server mysql-community-server-core > development/mysql84-proof/APT-POLICY.txt
+          dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\n' 'mysql-*' 2>/dev/null | sort > development/mysql84-proof/PACKAGES.tsv || true
+          cat > development/mysql84-proof/RESULT.env <<'EOF'
+result=PASS
+platform=Debian GNU/Linux 13 (trixie) amd64
+repository=mysql-8.4-lts
+bind_address=127.0.0.1
+port=3307
+initialization=PASS
+socket_ping=PASS
+sql_query=PASS
+clean_shutdown=PASS
+EOF
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add development/mysql84-proof
+          git commit -m 'Record MySQL 8.4 LTS Trixie runtime proof'
+          git push origin HEAD:ci/mysql84-trixie-proof
