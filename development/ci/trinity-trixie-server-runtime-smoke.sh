@@ -135,7 +135,7 @@ TDB_SQL="${tdb_sql_files[0]}"
 sha256sum "$TDB_SQL" > "$EVIDENCE/tdb-extracted-sql.sha256"
 
 phase=cmake-configure
-rm -rf "$BUILD"
+rm -rf "$BUILD" "$WORK/install"
 cmake -GNinja -S "$SOURCE" -B "$BUILD" \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DCMAKE_INSTALL_PREFIX="$WORK/install" \
@@ -149,7 +149,15 @@ cmake -GNinja -S "$SOURCE" -B "$BUILD" \
 
 phase=server-build
 cmake --build "$BUILD" --target authserver worldserver --parallel 2 > "$WORK/server-build.log" 2>&1
-SERVER_BIN_DIR="$BUILD/bin/RelWithDebInfo/bin"
+BUILD_SERVER_BIN_DIR="$BUILD/bin/RelWithDebInfo/bin"
+[[ -x "$BUILD_SERVER_BIN_DIR/authserver" && -x "$BUILD_SERVER_BIN_DIR/worldserver" ]]
+
+# The certified SHA-256 values are for the install-tree executables. TrinityCore
+# deliberately uses a distinct build RPATH and install RPATH, so compare like
+# artifact stages by materializing the install tree before reproducibility checks.
+phase=server-install
+cmake --build "$BUILD" --target install --parallel 2 > "$WORK/server-install.log" 2>&1
+SERVER_BIN_DIR="$WORK/install/bin"
 AUTH_BIN="$SERVER_BIN_DIR/authserver"
 WORLD_BIN="$SERVER_BIN_DIR/worldserver"
 [[ -x "$AUTH_BIN" && -x "$WORLD_BIN" ]]
@@ -159,15 +167,16 @@ expected_auth="$(awk '$2 ~ /authserver$/ {print $1}' "$CERTIFIED_SUMS")"
 expected_world="$(awk '$2 ~ /worldserver$/ {print $1}' "$CERTIFIED_SUMS")"
 actual_auth="$(sha256sum "$AUTH_BIN" | awk '{print $1}')"
 actual_world="$(sha256sum "$WORLD_BIN" | awk '{print $1}')"
-[[ -n "$expected_auth" && -n "$expected_world" ]]
-[[ "$actual_auth" == "$expected_auth" ]]
-[[ "$actual_world" == "$expected_world" ]]
 {
   echo "authserver_expected=$expected_auth"
   echo "authserver_actual=$actual_auth"
   echo "worldserver_expected=$expected_world"
   echo "worldserver_actual=$actual_world"
+  echo "artifact_stage=install-tree"
 } > "$EVIDENCE/server-binary-reproducibility.env"
+[[ -n "$expected_auth" && -n "$expected_world" ]]
+[[ "$actual_auth" == "$expected_auth" ]]
+[[ "$actual_world" == "$expected_world" ]]
 
 phase=mariadb-initialize
 if ! getent group mysql >/dev/null 2>&1; then
