@@ -1,0 +1,124 @@
+name: TrinityCore pinned build proof
+
+on:
+  push:
+    branches:
+      - ci/trinitycore-build-proof
+    paths:
+      - .github/workflows/trinitycore-build-proof.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    timeout-minutes: 60
+    steps:
+      - name: Install Debian Trixie build dependencies
+        run: |
+          set -eux
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git cmake ninja-build gcc g++ make pkg-config \
+            libssl-dev libboost-all-dev libmariadb-dev libmariadb-dev-compat \
+            libreadline-dev zlib1g-dev libbz2-dev libncurses-dev
+
+      - name: Checkout proof branch
+        uses: actions/checkout@v4
+        with:
+          ref: ci/trinitycore-build-proof
+
+      - name: Checkout exact pinned TrinityCore source
+        run: |
+          set -eux
+          rm -rf /src/TrinityCore
+          git clone --filter=blob:none --no-checkout https://github.com/TrinityCore/TrinityCore.git /src/TrinityCore
+          git -C /src/TrinityCore checkout --detach f5f9bac4fa74da42e2dce419309362aede578e9d
+          test "$(git -C /src/TrinityCore rev-parse HEAD)" = 'f5f9bac4fa74da42e2dce419309362aede578e9d'
+          test "$(git -C /src/TrinityCore rev-parse 'HEAD^{tree}')" = '39b1b4e92c9efc254a239645d1a6478360c8df54'
+          test "$(git -C /src/TrinityCore hash-object CMakeLists.txt)" = 'cc306ab0ce120d3d5e92d09b33b5c5442a303b6c'
+
+      - name: Configure server-only release build
+        run: |
+          set -eux
+          rm -rf /build/trinity
+          cmake -S /src/TrinityCore -B /build/trinity -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/opt/trinitycore \
+            -DSERVERS=1 \
+            -DTOOLS=0 \
+            -DSCRIPTS=static \
+            -DWITH_WARNINGS=0 \
+            -DWITH_WARNINGS_AS_ERRORS=0 \
+            -DBUILD_TESTING=0
+
+      - name: Build authserver and worldserver
+        run: |
+          set -eux
+          cmake --build /build/trinity --target authserver worldserver --parallel 2
+
+      - name: Validate native server binaries
+        run: |
+          set -eux
+          AUTH=$(find /build/trinity -type f -name authserver -perm -111 -print -quit)
+          WORLD=$(find /build/trinity -type f -name worldserver -perm -111 -print -quit)
+          test -n "$AUTH"
+          test -n "$WORLD"
+          "$AUTH" --version
+          "$WORLD" --version
+          file "$AUTH"
+          file "$WORLD"
+          ldd "$AUTH"
+          ldd "$WORLD"
+          ! ldd "$AUTH" | grep -q 'not found'
+          ! ldd "$WORLD" | grep -q 'not found'
+
+      - name: Commit build proof
+        run: |
+          set -eux
+          AUTH=$(find /build/trinity -type f -name authserver -perm -111 -print -quit)
+          WORLD=$(find /build/trinity -type f -name worldserver -perm -111 -print -quit)
+          rm -rf development/build-proof
+          mkdir -p development/build-proof
+          {
+            echo 'result=PASS'
+            echo 'platform=Debian GNU/Linux 13 (trixie) amd64'
+            echo 'core_commit=f5f9bac4fa74da42e2dce419309362aede578e9d'
+            echo 'core_tree=39b1b4e92c9efc254a239645d1a6478360c8df54'
+            echo 'cmakelists_blob=cc306ab0ce120d3d5e92d09b33b5c5442a303b6c'
+            echo 'build_type=Release'
+            echo 'servers=authserver,worldserver'
+            echo 'tools=disabled'
+            echo 'scripts=static'
+            echo "cmake=$(cmake --version | head -1)"
+            echo "gcc=$(gcc --version | head -1)"
+            echo "boost=$(dpkg-query -W -f='${Version}' libboost1.83-dev)"
+            echo "readline=$(dpkg-query -W -f='${Version}' libreadline-dev)"
+          } > development/build-proof/RESULT.env
+          sha256sum "$AUTH" "$WORLD" > development/build-proof/SHA256SUMS
+          {
+            echo '=== authserver --version ==='
+            "$AUTH" --version
+            echo
+            echo '=== worldserver --version ==='
+            "$WORLD" --version
+          } > development/build-proof/VERSIONS.txt
+          {
+            echo '=== authserver ==='
+            file "$AUTH"
+            ldd "$AUTH"
+            echo
+            echo '=== worldserver ==='
+            file "$WORLD"
+            ldd "$WORLD"
+          } > development/build-proof/NATIVE-LINKAGE.txt
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add development/build-proof
+          git commit -m 'Record pinned TrinityCore server build proof'
+          git push origin HEAD:ci/trinitycore-build-proof
