@@ -75,11 +75,12 @@ jobs:
           mysql --protocol=socket --socket=/tmp/mysql84.sock -uroot -Nse 'SELECT VERSION(), @@port, @@bind_address;' | tee /tmp/mysql84-runtime-query.txt
           mysqladmin --protocol=socket --socket=/tmp/mysql84.sock -uroot shutdown
           for i in $(seq 1 80); do
-            test ! -e /tmp/mysql84.pid && exit 0
+            if test ! -e /tmp/mysql84.pid; then
+              break
+            fi
             sleep 0.25
           done
-          echo 'MySQL did not shut down cleanly.' >&2
-          exit 1
+          test ! -e /tmp/mysql84.pid
 
       - name: Commit runtime proof
         run: |
@@ -91,17 +92,17 @@ jobs:
           cp /tmp/mysql84-runtime-query.txt development/mysql84-proof/RUNTIME-QUERY.txt
           apt-cache policy mysql-community-server mysql-community-server-core > development/mysql84-proof/APT-POLICY.txt
           dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\n' 'mysql-*' 2>/dev/null | sort > development/mysql84-proof/PACKAGES.tsv || true
-          cat > development/mysql84-proof/RESULT.env <<'EOF'
-result=PASS
-platform=Debian GNU/Linux 13 (trixie) amd64
-repository=mysql-8.4-lts
-bind_address=127.0.0.1
-port=3307
-initialization=PASS
-socket_ping=PASS
-sql_query=PASS
-clean_shutdown=PASS
-EOF
+          printf '%s\n' \
+            'result=PASS' \
+            'platform=Debian GNU/Linux 13 (trixie) amd64' \
+            'repository=mysql-8.4-lts' \
+            'bind_address=127.0.0.1' \
+            'port=3307' \
+            'initialization=PASS' \
+            'socket_ping=PASS' \
+            'sql_query=PASS' \
+            'clean_shutdown=PASS' \
+            > development/mysql84-proof/RESULT.env
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
