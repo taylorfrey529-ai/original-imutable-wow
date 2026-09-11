@@ -1,0 +1,86 @@
+name: TrinityCore Trixie server runtime smoke validation
+
+on:
+  push:
+    branches:
+      - development/trinity-trixie-bootstrap
+    paths:
+      - .github/workflows/trinity-trixie-server-runtime-smoke.yml
+      - development/ci/trinity-trixie-server-runtime-smoke.sh
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  server-runtime-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Checkout validated development branch
+        uses: actions/checkout@v4
+        with:
+          ref: development/trinity-trixie-bootstrap
+          fetch-depth: 1
+
+      - name: Verify repository package and build authorities
+        run: |
+          set -eux
+          cd development/offline-deps/debs
+          sha256sum -c ../SHA256SUMS
+          cd "$GITHUB_WORKSPACE"
+          grep -Fx 'result=PASS' development/build-validation/RESULT.env
+          grep -Fx 'TRINITYCORE_NATIVE_CPP_BUILD=PASS' development/build-validation/BUILD-RESULT.txt
+          grep -Fx 'result=PASS' development/database-validation/RESULT.env
+          grep -Fx 'TRINITYCORE_DATABASE_BOOTSTRAP=PASS' development/database-validation/DB-RESULT.txt
+
+      - name: Acquire and verify locked TDB release asset
+        run: |
+          set -euo pipefail
+          source TDB-SOURCE.lock
+          rm -rf "$RUNNER_TEMP/tdb"
+          mkdir -p "$RUNNER_TEMP/tdb"
+          asset="$RUNNER_TEMP/tdb/$TDB_ASSET_NAME"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            --output "$asset" \
+            "$TDB_ASSET_URL"
+          test "$(stat -c %s "$asset")" = "$TDB_ASSET_SIZE"
+          echo "$TDB_ASSET_SHA256  $asset" | sha256sum -c -
+
+      - name: Build certified servers and run loopback runtime smoke
+        run: |
+          set -eux
+          rm -rf "$RUNNER_TEMP/trinity-runtime-work" "$RUNNER_TEMP/trinity-runtime-evidence"
+          mkdir -p "$RUNNER_TEMP/trinity-runtime-work" "$RUNNER_TEMP/trinity-runtime-evidence"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            -v "$RUNNER_TEMP/tdb:/tdb:ro" \
+            -v "$RUNNER_TEMP/trinity-runtime-work:/work" \
+            -v "$RUNNER_TEMP/trinity-runtime-evidence:/evidence" \
+            debian:trixie \
+            bash /repo/development/ci/trinity-trixie-server-runtime-smoke.sh
+
+      - name: Commit compact runtime evidence
+        if: always()
+        run: |
+          set -eux
+          rm -rf development/runtime-validation
+          mkdir -p development/runtime-validation
+          if [ -d "$RUNNER_TEMP/trinity-runtime-evidence" ]; then
+            cp -a "$RUNNER_TEMP/trinity-runtime-evidence"/. development/runtime-validation/
+          fi
+          {
+            echo "workflow_run_id=$GITHUB_RUN_ID"
+            echo "workflow_run_number=$GITHUB_RUN_NUMBER"
+            echo "workflow_sha=$GITHUB_SHA"
+            echo "workflow_ref=$GITHUB_REF"
+          } > development/runtime-validation/WORKFLOW.env
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add development/runtime-validation
+          if git diff --cached --quiet; then
+            echo 'Runtime evidence already current.'
+            exit 0
+          fi
+          git commit -m 'Record TrinityCore Trixie server runtime evidence'
+          git push origin HEAD:development/trinity-trixie-bootstrap
