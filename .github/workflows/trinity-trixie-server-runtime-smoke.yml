@@ -12,6 +12,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: trinity-trixie-server-runtime-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   server-runtime-smoke:
     runs-on: ubuntu-latest
@@ -63,31 +67,58 @@ jobs:
       - name: Commit compact runtime evidence
         if: always()
         run: |
-          set -eux
-          rm -rf development/runtime-validation
-          mkdir -p development/runtime-validation
+          set -euxo pipefail
+          branch=development/trinity-trixie-bootstrap
+          publish_dir="$RUNNER_TEMP/runtime-validation-publish"
+          rm -rf "$publish_dir"
+          mkdir -p "$publish_dir"
+
           if [ -d "$RUNNER_TEMP/trinity-runtime-evidence" ]; then
-            cp -a "$RUNNER_TEMP/trinity-runtime-evidence"/. development/runtime-validation/
+            cp -a "$RUNNER_TEMP/trinity-runtime-evidence"/. "$publish_dir"/
           fi
           if [ -d "$RUNNER_TEMP/trinity-runtime-work" ]; then
-            for log in dpkg-install.log cmake-configure.log server-build.log; do
+            for log in dpkg-install.log cmake-configure.log server-build.log server-tests.log server-install.log; do
               if [ -f "$RUNNER_TEMP/trinity-runtime-work/$log" ]; then
-                tail -n 1200 "$RUNNER_TEMP/trinity-runtime-work/$log" > "development/runtime-validation/$log.tail.txt"
+                tail -n 1200 "$RUNNER_TEMP/trinity-runtime-work/$log" > "$publish_dir/$log.tail.txt"
               fi
             done
           fi
           {
             echo "workflow_run_id=$GITHUB_RUN_ID"
             echo "workflow_run_number=$GITHUB_RUN_NUMBER"
+            echo "workflow_run_attempt=$GITHUB_RUN_ATTEMPT"
             echo "workflow_sha=$GITHUB_SHA"
             echo "workflow_ref=$GITHUB_REF"
-          } > development/runtime-validation/WORKFLOW.env
+          } > "$publish_dir/WORKFLOW.env"
+
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add development/runtime-validation
-          if git diff --cached --quiet; then
-            echo 'Runtime evidence already current.'
-            exit 0
-          fi
-          git commit -m 'Record TrinityCore Trixie server runtime evidence'
-          git push origin HEAD:development/trinity-trixie-bootstrap
+
+          for attempt in 1 2 3 4 5; do
+            echo "evidence_publish_attempt=$attempt"
+            git fetch origin "$branch"
+            git reset --hard "origin/$branch"
+            rm -rf development/runtime-validation
+            mkdir -p development/runtime-validation
+            cp -a "$publish_dir"/. development/runtime-validation/
+            git add development/runtime-validation
+
+            if git diff --cached --quiet; then
+              echo 'Runtime evidence already current.'
+              exit 0
+            fi
+
+            git commit -m 'Record TrinityCore Trixie server runtime evidence'
+            if git push origin "HEAD:$branch"; then
+              echo "runtime_evidence_publish=PASS attempt=$attempt"
+              exit 0
+            fi
+
+            echo "Runtime evidence push raced with another branch update; retrying from latest head." >&2
+            git reset --hard
+            if [ "$attempt" -eq 5 ]; then
+              echo 'Runtime evidence publication failed after 5 attempts.' >&2
+              exit 1
+            fi
+            sleep "$attempt"
+          done
