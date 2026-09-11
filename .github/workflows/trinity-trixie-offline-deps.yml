@@ -1,0 +1,80 @@
+name: TrinityCore Trixie offline dependencies
+
+on:
+  push:
+    branches:
+      - development/trinity-trixie-bootstrap
+    paths:
+      - .github/workflows/trinity-trixie-offline-deps.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    steps:
+      - name: Refresh Debian Trixie package metadata
+        run: |
+          set -eux
+          apt-get update
+
+      - name: Download TrinityCore development dependency closure
+        run: |
+          set -eux
+          mkdir -p /bundle/debs
+          apt-get -y --no-install-recommends --download-only install \
+            libboost-filesystem-dev \
+            libboost-locale-dev \
+            libboost-program-options-dev \
+            libboost-regex-dev \
+            libboost-thread-dev \
+            libreadline-dev
+          cp -a /var/cache/apt/archives/*.deb /bundle/debs/
+
+      - name: Verify expected Trixie package family
+        run: |
+          set -eux
+          dpkg-deb -f /bundle/debs/libboost-filesystem1.83-dev_*_amd64.deb Version | grep -Fx '1.83.0-4.2'
+          dpkg-deb -f /bundle/debs/libboost-locale1.83-dev_*_amd64.deb Version | grep -Fx '1.83.0-4.2'
+          dpkg-deb -f /bundle/debs/libboost-program-options1.83-dev_*_amd64.deb Version | grep -Fx '1.83.0-4.2'
+          dpkg-deb -f /bundle/debs/libboost-regex1.83-dev_*_amd64.deb Version | grep -Fx '1.83.0-4.2'
+          dpkg-deb -f /bundle/debs/libboost-thread1.83-dev_*_amd64.deb Version | grep -Fx '1.83.0-4.2'
+          dpkg-deb -f /bundle/debs/libreadline-dev_*_amd64.deb Version | grep -Fx '8.2-6'
+
+      - name: Generate evidence
+        run: |
+          set -eux
+          (
+            cd /bundle/debs
+            sha256sum *.deb | sort -k2 > ../SHA256SUMS
+          )
+          {
+            echo 'World of Warcraft Linux :: TrinityCore/Trixie offline dependency bundle'
+            echo 'Debian suite: trixie'
+            echo 'Architecture: amd64'
+            echo
+            for deb in /bundle/debs/*.deb; do
+              printf '%s\t%s\t%s\n' \
+                "$(dpkg-deb -f "$deb" Package)" \
+                "$(dpkg-deb -f "$deb" Version)" \
+                "$(basename "$deb")"
+            done | sort
+          } > /bundle/PACKAGES.tsv
+          tar -C /bundle -czf /trinity-trixie-offline-deps.tar.gz debs SHA256SUMS PACKAGES.tsv
+          sha256sum /trinity-trixie-offline-deps.tar.gz > /bundle/BUNDLE.sha256
+
+      - name: Upload offline dependency bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: trinity-trixie-offline-deps
+          path: |
+            /trinity-trixie-offline-deps.tar.gz
+            /bundle/BUNDLE.sha256
+            /bundle/SHA256SUMS
+            /bundle/PACKAGES.tsv
+          if-no-files-found: error
+          retention-days: 30
