@@ -1,0 +1,65 @@
+name: TrinityCore Trixie native C++ build validation
+
+on:
+  push:
+    branches:
+      - development/trinity-trixie-bootstrap
+    paths:
+      - .github/workflows/trinity-trixie-build.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-trinitycore:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout validated dependency branch
+        uses: actions/checkout@v4
+        with:
+          ref: development/trinity-trixie-bootstrap
+          fetch-depth: 1
+
+      - name: Verify repository dependency snapshot before build
+        run: |
+          set -eux
+          cd development/offline-deps/debs
+          sha256sum -c ../SHA256SUMS
+
+      - name: Build pinned TrinityCore in Debian Trixie using attached offline dependencies
+        run: |
+          set -eux
+          rm -rf "$RUNNER_TEMP/trinity-work" "$RUNNER_TEMP/trinity-evidence"
+          mkdir -p "$RUNNER_TEMP/trinity-work" "$RUNNER_TEMP/trinity-evidence"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            -v "$RUNNER_TEMP/trinity-work:/work" \
+            -v "$RUNNER_TEMP/trinity-evidence:/evidence" \
+            debian:trixie \
+            bash /repo/development/ci/trinity-trixie-build.sh
+
+      - name: Commit compact build evidence
+        if: always()
+        run: |
+          set -eux
+          rm -rf development/build-validation
+          mkdir -p development/build-validation
+          if [ -d "$RUNNER_TEMP/trinity-evidence" ]; then
+            cp -a "$RUNNER_TEMP/trinity-evidence"/. development/build-validation/
+          fi
+          {
+            echo "workflow_run_id=$GITHUB_RUN_ID"
+            echo "workflow_run_number=$GITHUB_RUN_NUMBER"
+            echo "workflow_sha=$GITHUB_SHA"
+            echo "workflow_ref=$GITHUB_REF"
+          } > development/build-validation/WORKFLOW.env
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add development/build-validation
+          if git diff --cached --quiet; then
+            echo 'Build evidence already current.'
+            exit 0
+          fi
+          git commit -m 'Record TrinityCore Trixie build validation evidence'
+          git push origin HEAD:development/trinity-trixie-bootstrap
