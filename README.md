@@ -64,4 +64,4 @@ The six failures are the five required Boost development linker inputs plus the 
 
 ## Preservation rule
 
-Do not overwrite certified artifacts or rewrite their hashes. New development belongs in a separate mutable workspace or later additive snapshot. Verify `IMMUTABLE-SOURCE.sha256` before using a delivered artifact as authority.
+Do not overwrite certified artifacts or rewrite their hashes. New development belongs in a separate mutable workspace or later additive snapshot. Verify `SNAPSHOT-MANIFEST.md` and `TRINITYCORE-SOURCE.lock` before using a delivered artifact as authority.
