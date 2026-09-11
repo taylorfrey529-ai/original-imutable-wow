@@ -21,10 +21,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
-      - name: Checkout validated development branch
+      - name: Checkout exact runtime-validation commit
         uses: actions/checkout@v4
         with:
-          ref: development/trinity-trixie-bootstrap
+          ref: ${{ github.sha }}
           fetch-depth: 1
 
       - name: Verify repository package and build authorities
@@ -73,9 +73,13 @@ jobs:
           rm -rf "$publish_dir"
           mkdir -p "$publish_dir"
 
-          if [ -d "$RUNNER_TEMP/trinity-runtime-evidence" ]; then
+          runtime_evidence_present=0
+          if [ -d "$RUNNER_TEMP/trinity-runtime-evidence" ] && \
+             [ -n "$(find "$RUNNER_TEMP/trinity-runtime-evidence" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
             cp -a "$RUNNER_TEMP/trinity-runtime-evidence"/. "$publish_dir"/
+            runtime_evidence_present=1
           fi
+
           if [ -d "$RUNNER_TEMP/trinity-runtime-work" ]; then
             for log in dpkg-install.log cmake-configure.log server-build.log server-tests.log server-install.log; do
               if [ -f "$RUNNER_TEMP/trinity-runtime-work/$log" ]; then
@@ -83,13 +87,19 @@ jobs:
               fi
             done
           fi
+
+          metadata_name=WORKFLOW.env
+          if [ "$runtime_evidence_present" -eq 0 ]; then
+            metadata_name=LAST-WORKFLOW-ATTEMPT.env
+          fi
           {
             echo "workflow_run_id=$GITHUB_RUN_ID"
             echo "workflow_run_number=$GITHUB_RUN_NUMBER"
             echo "workflow_run_attempt=$GITHUB_RUN_ATTEMPT"
             echo "workflow_sha=$GITHUB_SHA"
             echo "workflow_ref=$GITHUB_REF"
-          } > "$publish_dir/WORKFLOW.env"
+            echo "runtime_evidence_present=$runtime_evidence_present"
+          } > "$publish_dir/$metadata_name"
 
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -98,11 +108,17 @@ jobs:
             echo "evidence_publish_attempt=$attempt"
             git fetch origin "$branch"
             git reset --hard "origin/$branch"
-            rm -rf development/runtime-validation
-            mkdir -p development/runtime-validation
-            cp -a "$publish_dir"/. development/runtime-validation/
-            git add development/runtime-validation
 
+            if [ "$runtime_evidence_present" -eq 1 ]; then
+              rm -rf development/runtime-validation
+              mkdir -p development/runtime-validation
+              cp -a "$publish_dir"/. development/runtime-validation/
+            else
+              mkdir -p development/runtime-validation
+              cp "$publish_dir/LAST-WORKFLOW-ATTEMPT.env" development/runtime-validation/LAST-WORKFLOW-ATTEMPT.env
+            fi
+
+            git add development/runtime-validation
             if git diff --cached --quiet; then
               echo 'Runtime evidence already current.'
               exit 0
