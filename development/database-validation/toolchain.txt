@@ -8,3 +8,4 @@ mariadb from 11.8.6-MariaDB, client 15.2 for debian-linux-gnu (x86_64) using  Ed
 Libs:
  0 : 25.01 : /usr/lib/7zip/7z.so
 
+adduser version 3.152
