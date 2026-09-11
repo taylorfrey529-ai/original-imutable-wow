@@ -180,6 +180,6 @@ CMake Deprecation Warning at /work/build/_deps/catch2-src/CMakeLists.txt:1 (cmak
     |   +- World
     |
 
--- Configuring done (9.2s)
+-- Configuring done (5.3s)
 -- Generating done (0.1s)
 -- Build files have been written to: /work/build
