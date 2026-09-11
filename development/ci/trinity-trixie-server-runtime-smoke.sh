@@ -149,8 +149,9 @@ cmake -GNinja -S "$SOURCE" -B "$BUILD" \
 
 phase=server-build
 cmake --build "$BUILD" --target authserver worldserver --parallel 2 > "$WORK/server-build.log" 2>&1
-AUTH_BIN="$BUILD/bin/authserver"
-WORLD_BIN="$BUILD/bin/worldserver"
+SERVER_BIN_DIR="$BUILD/bin/RelWithDebInfo/bin"
+AUTH_BIN="$SERVER_BIN_DIR/authserver"
+WORLD_BIN="$SERVER_BIN_DIR/worldserver"
 [[ -x "$AUTH_BIN" && -x "$WORLD_BIN" ]]
 
 phase=binary-reproducibility
