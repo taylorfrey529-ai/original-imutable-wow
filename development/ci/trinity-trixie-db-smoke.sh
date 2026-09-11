@@ -62,10 +62,13 @@ command -v mariadbd
 command -v mariadb
 command -v mariadb-install-db
 command -v 7z
+command -v adduser
+command -v addgroup
 {
   mariadbd --version
   mariadb --version
   7z i | sed -n '1,8p'
+  adduser --version | head -1
 } > "$EVIDENCE/toolchain.txt"
 
 phase=ca-trust-bootstrap
@@ -116,6 +119,13 @@ TDB_SQL="${tdb_sql_files[0]}"
 sha256sum "$TDB_SQL" > "$EVIDENCE/tdb-extracted-sql.sha256"
 
 phase=mariadb-initialize
+if ! getent group mysql >/dev/null 2>&1; then
+  addgroup --system mysql
+fi
+if ! id -u mysql >/dev/null 2>&1; then
+  adduser --system --ingroup mysql --no-create-home --home /nonexistent --shell /usr/sbin/nologin mysql
+fi
+id mysql > "$EVIDENCE/mysql-service-account.txt"
 rm -rf "$DATADIR" "$RUNDIR" "$TMPDIR_DB"
 mkdir -p "$DATADIR" "$RUNDIR" "$TMPDIR_DB"
 chown -R mysql:mysql "$DATADIR" "$RUNDIR" "$TMPDIR_DB"
@@ -189,7 +199,7 @@ mariadb --no-defaults --protocol=SOCKET --socket="$SOCKET" --user=root -Nse \
 mariadb --no-defaults --protocol=SOCKET --socket="$SOCKET" --user=root -e "SHOW GRANTS FOR 'trinity'@'localhost';" > "$EVIDENCE/trinity-grants.txt"
 for db in auth characters world; do
   mariadb --no-defaults --protocol=SOCKET --socket="$SOCKET" --user=trinity --password=trinity "$db" -Nse 'SELECT 1;' | grep -Fx 1
- done
+done
 
 ss -ltnp > "$EVIDENCE/tcp-listeners.txt"
 if ss -ltn | grep -Eq '(^|[[:space:]])[^[:space:]]*:3306[[:space:]]'; then
