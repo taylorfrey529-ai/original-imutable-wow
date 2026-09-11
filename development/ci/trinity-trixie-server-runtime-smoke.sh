@@ -6,6 +6,7 @@ TDB_LOCK=/repo/TDB-SOURCE.lock
 DEBS=/repo/development/offline-deps/debs
 SUMS=/repo/development/offline-deps/SHA256SUMS
 CERTIFIED_SUMS=/repo/development/build-validation/SHA256SUMS
+CERTIFIED_ARTIFACTS=/repo/development/build-validation/server-artifacts.txt
 WORK=/work
 EVIDENCE=/evidence
 SOURCE="$WORK/source"
@@ -75,6 +76,7 @@ fi
 dpkg --audit > "$EVIDENCE/dpkg-audit.txt"
 
 phase=ca-trust-bootstrap
+echo "runtime_phase=$phase"
 update-ca-certificates --fresh > "$EVIDENCE/ca-certificates.txt" 2>&1
 CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
 [[ -r "$CA_BUNDLE" && -s "$CA_BUNDLE" ]]
@@ -82,8 +84,14 @@ export SSL_CERT_FILE="$CA_BUNDLE"
 export GIT_SSL_CAINFO="$CA_BUNDLE"
 git config --global http.sslCAInfo "$CA_BUNDLE"
 
+build_jobs="$(nproc)"
+if (( build_jobs > 4 )); then
+  build_jobs=4
+fi
+
 phase=toolchain
-for cmd in gcc g++ cmake ninja git mariadbd mariadb mariadb-install-db mysql 7z ss adduser addgroup; do
+echo "runtime_phase=$phase parallel_jobs=$build_jobs"
+for cmd in gcc g++ cmake ninja git readelf mariadbd mariadb mariadb-install-db mysql 7z ss adduser addgroup; do
   command -v "$cmd"
 done
 {
@@ -91,8 +99,10 @@ done
   g++ --version | head -1
   cmake --version | head -1
   ninja --version
+  readelf --version | head -1
   mariadbd --version
   mysql --version
+  echo "parallel_jobs=$build_jobs"
 } > "$EVIDENCE/toolchain.txt"
 
 source "$CORE_LOCK"
@@ -105,6 +115,7 @@ source "$TDB_LOCK"
 [[ "$TDB_ASSET_SHA256" == b426641e6ce8da02e4109b40e570c2db75f89c228a412b3113f82eb3c8725299 ]]
 
 phase=source-provenance
+echo "runtime_phase=$phase core_commit=$CORE_COMMIT"
 rm -rf "$SOURCE"
 git init -q "$SOURCE"
 git -C "$SOURCE" remote add origin "$CORE_REPOSITORY"
@@ -121,7 +132,10 @@ actual_tree="$(git -C "$SOURCE" rev-parse 'HEAD^{tree}')"
   echo "actual_tree=$actual_tree"
 } > "$EVIDENCE/source-provenance.env"
 
+echo "source_provenance=PASS commit=$actual_commit tree=$actual_tree"
+
 phase=tdb-provenance
+echo "runtime_phase=$phase tdb_release=$TDB_RELEASE"
 TDB_ASSET="/tdb/$TDB_ASSET_NAME"
 [[ -f "$TDB_ASSET" ]]
 [[ "$(stat -c %s "$TDB_ASSET")" == "$TDB_ASSET_SIZE" ]]
@@ -135,6 +149,7 @@ TDB_SQL="${tdb_sql_files[0]}"
 sha256sum "$TDB_SQL" > "$EVIDENCE/tdb-extracted-sql.sha256"
 
 phase=cmake-configure
+echo "runtime_phase=$phase"
 rm -rf "$BUILD" "$WORK/install"
 cmake -GNinja -S "$SOURCE" -B "$BUILD" \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo \
@@ -147,38 +162,55 @@ cmake -GNinja -S "$SOURCE" -B "$BUILD" \
   -DBUILD_TESTING=1 \
   > "$WORK/cmake-configure.log" 2>&1
 
-phase=server-build
-cmake --build "$BUILD" --target authserver worldserver --parallel 2 > "$WORK/server-build.log" 2>&1
-BUILD_SERVER_BIN_DIR="$BUILD/bin/RelWithDebInfo/bin"
-[[ -x "$BUILD_SERVER_BIN_DIR/authserver" && -x "$BUILD_SERVER_BIN_DIR/worldserver" ]]
+# Reproduce the certified build recipe exactly: full build, tests, then
+# cmake --install. This matches development/ci/trinity-trixie-build.sh.
+phase=compile
+echo "runtime_phase=$phase parallel_jobs=$build_jobs"
+cmake --build "$BUILD" --parallel "$build_jobs" > "$WORK/server-build.log" 2>&1
 
-# The certified SHA-256 values are for the install-tree executables. TrinityCore
-# deliberately uses a distinct build RPATH and install RPATH, so compare like
-# artifact stages by materializing the install tree before reproducibility checks.
-phase=server-install
-cmake --build "$BUILD" --target install --parallel 2 > "$WORK/server-install.log" 2>&1
+phase=tests
+echo "runtime_phase=$phase"
+cmake --build "$BUILD" --target test > "$WORK/server-tests.log" 2>&1
+
+phase=install
+echo "runtime_phase=$phase"
+cmake --install "$BUILD" > "$WORK/server-install.log" 2>&1
 SERVER_BIN_DIR="$WORK/install/bin"
 AUTH_BIN="$SERVER_BIN_DIR/authserver"
 WORLD_BIN="$SERVER_BIN_DIR/worldserver"
 [[ -x "$AUTH_BIN" && -x "$WORLD_BIN" ]]
 
 phase=binary-reproducibility
+echo "runtime_phase=$phase"
 expected_auth="$(awk '$2 ~ /authserver$/ {print $1}' "$CERTIFIED_SUMS")"
 expected_world="$(awk '$2 ~ /worldserver$/ {print $1}' "$CERTIFIED_SUMS")"
 actual_auth="$(sha256sum "$AUTH_BIN" | awk '{print $1}')"
 actual_world="$(sha256sum "$WORLD_BIN" | awk '{print $1}')"
+expected_auth_build_id="$(awk '/^\[authserver\]$/ {section="auth"; next} /^\[worldserver\]$/ {section="world"; next} section=="auth" && /Build ID:/ {sub(/^.*Build ID: /, ""); print $1; exit}' "$CERTIFIED_ARTIFACTS")"
+expected_world_build_id="$(awk '/^\[worldserver\]$/ {section="world"; next} section=="world" && /Build ID:/ {sub(/^.*Build ID: /, ""); print $1; exit}' "$CERTIFIED_ARTIFACTS")"
+actual_auth_build_id="$(readelf -nW "$AUTH_BIN" | awk '/Build ID:/ {print $NF; exit}')"
+actual_world_build_id="$(readelf -nW "$WORLD_BIN" | awk '/Build ID:/ {print $NF; exit}')"
 {
-  echo "authserver_expected=$expected_auth"
-  echo "authserver_actual=$actual_auth"
-  echo "worldserver_expected=$expected_world"
-  echo "worldserver_actual=$actual_world"
   echo "artifact_stage=install-tree"
-} > "$EVIDENCE/server-binary-reproducibility.env"
+  echo "authserver_expected_sha256=$expected_auth"
+  echo "authserver_actual_sha256=$actual_auth"
+  echo "authserver_expected_build_id=$expected_auth_build_id"
+  echo "authserver_actual_build_id=$actual_auth_build_id"
+  echo "worldserver_expected_sha256=$expected_world"
+  echo "worldserver_actual_sha256=$actual_world"
+  echo "worldserver_expected_build_id=$expected_world_build_id"
+  echo "worldserver_actual_build_id=$actual_world_build_id"
+} | tee "$EVIDENCE/server-binary-reproducibility.env"
 [[ -n "$expected_auth" && -n "$expected_world" ]]
+[[ -n "$expected_auth_build_id" && -n "$expected_world_build_id" ]]
 [[ "$actual_auth" == "$expected_auth" ]]
 [[ "$actual_world" == "$expected_world" ]]
+[[ "$actual_auth_build_id" == "$expected_auth_build_id" ]]
+[[ "$actual_world_build_id" == "$expected_world_build_id" ]]
+echo "binary_reproducibility=PASS"
 
 phase=mariadb-initialize
+echo "runtime_phase=$phase"
 if ! getent group mysql >/dev/null 2>&1; then
   addgroup --system mysql
 fi
@@ -192,6 +224,7 @@ chown -R mysql:mysql "$DATADIR" "$RUNDIR" "$TMPDIR_DB"
 mariadb-install-db --no-defaults --user=mysql --datadir="$DATADIR" --skip-test-db > "$EVIDENCE/mariadb-install-db.txt" 2>&1
 
 phase=mariadb-start-loopback
+echo "runtime_phase=$phase"
 mariadbd --no-defaults \
   --user=mysql \
   --datadir="$DATADIR" \
@@ -217,8 +250,10 @@ if grep -Eq '(^|[[:space:]])(0\.0\.0\.0|\*):3306[[:space:]]|\[::\]:3306[[:space:
   echo 'MariaDB wildcard listener detected.' >&2
   exit 1
 fi
+echo "mariadb_loopback_3306=PASS"
 
 phase=database-import
+echo "runtime_phase=$phase"
 mariadb --no-defaults --protocol=TCP --host=127.0.0.1 --port=3306 --user=root < "$SOURCE/sql/create/create_mysql.sql"
 mariadb --no-defaults --binary-mode=1 --default-character-set=utf8mb4 --protocol=TCP --host=127.0.0.1 --port=3306 --user=root auth < "$SOURCE/sql/base/auth_database.sql"
 mariadb --no-defaults --binary-mode=1 --default-character-set=utf8mb4 --protocol=TCP --host=127.0.0.1 --port=3306 --user=root characters < "$SOURCE/sql/base/characters_database.sql"
@@ -226,6 +261,7 @@ mariadb --no-defaults --binary-mode=1 --default-character-set=utf8mb4 --protocol
 mariadb --no-defaults --protocol=TCP --host=127.0.0.1 --port=3306 --user=trinity --password=trinity auth -Nse 'SELECT 1;' | grep -Fx 1
 
 phase=server-config
+echo "runtime_phase=$phase"
 rm -rf "$LOGS" "$CLIENT_DATA"
 mkdir -p "$LOGS" "$CLIENT_DATA/dbc" "$CLIENT_DATA/maps" "$CLIENT_DATA/vmaps" "$CLIENT_DATA/mmaps"
 cp "$SOURCE/src/server/authserver/authserver.conf.dist" "$AUTH_CONF"
@@ -251,6 +287,7 @@ sed -i \
 } > "$EVIDENCE/effective-server-config.txt"
 
 phase=authserver-runtime
+echo "runtime_phase=$phase"
 "$AUTH_BIN" -c "$AUTH_CONF" > "$AUTH_LOG" 2>&1 &
 auth_pid=$!
 auth_ready=0
@@ -273,8 +310,10 @@ if grep -Eq '(^|[[:space:]])(0\.0\.0\.0|\*):3724[[:space:]]|\[::\]:3724[[:space:
 fi
 bash -c ': > /dev/tcp/127.0.0.1/3724'
 echo 'authserver_loopback_3724=PASS' > "$EVIDENCE/authserver-runtime.env"
+echo "authserver_loopback_3724=PASS"
 
 phase=worldserver-runtime
+echo "runtime_phase=$phase"
 "$WORLD_BIN" -c "$WORLD_CONF" > "$WORLD_LOG" 2>&1 &
 world_pid=$!
 world_ready=0
@@ -308,10 +347,12 @@ if [[ $world_ready -eq 1 ]]; then
   fi
   bash -c ': > /dev/tcp/127.0.0.1/8085'
   echo 'worldserver_gate=LISTEN_PASS' >> "$EVIDENCE/worldserver-runtime.env"
+  echo "worldserver_loopback_8085=PASS"
 else
   if grep -Eqi '(dbc|Map\.dbc|DataDir|client data|maps[/ ]|vmaps|mmaps)' "$WORLD_LOG"; then
     echo 'worldserver_gate=EXPECTED_CLIENT_DATA_BLOCK' >> "$EVIDENCE/worldserver-runtime.env"
     echo 'next_dependency=WoW_3.3.5a_12340_extracted_server_data' >> "$EVIDENCE/worldserver-runtime.env"
+    echo "worldserver_gate=EXPECTED_CLIENT_DATA_BLOCK"
   else
     echo 'Worldserver exited before listening for a reason other than the expected client-data boundary.' >&2
     exit 1
@@ -319,6 +360,7 @@ else
 fi
 
 phase=loopback-security
+echo "runtime_phase=$phase"
 ss -ltnp > "$EVIDENCE/final-tcp-listeners.txt"
 for port in 3306 3724; do
   grep -Eq "127\\.0\\.0\\.1:${port}[[:space:]]" "$EVIDENCE/final-tcp-listeners.txt"
@@ -336,6 +378,8 @@ phase=complete
   echo "TDB_RELEASE=$TDB_RELEASE"
   echo "AUTHSERVER_SHA256=$actual_auth"
   echo "WORLDSERVER_SHA256=$actual_world"
+  echo "AUTHSERVER_BUILD_ID=$actual_auth_build_id"
+  echo "WORLDSERVER_BUILD_ID=$actual_world_build_id"
   echo 'MARIADB_BIND=127.0.0.1:3306'
   echo 'AUTHSERVER_BIND=127.0.0.1:3724'
   if [[ $world_ready -eq 1 ]]; then
@@ -347,4 +391,4 @@ phase=complete
   fi
   echo "WORLDSERVER_DB_CONNECTIONS=$world_db_connections"
   echo 'WILDCARD_RUNTIME_LISTENERS=none'
-} > "$EVIDENCE/RUNTIME-RESULT.txt"
+} | tee "$EVIDENCE/RUNTIME-RESULT.txt"
