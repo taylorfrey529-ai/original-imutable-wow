@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - development/trinity-trixie-bootstrap
-    paths:
-      - .github/workflows/trinity-trixie-offline-deps.yml
   workflow_dispatch:
 
 permissions:
