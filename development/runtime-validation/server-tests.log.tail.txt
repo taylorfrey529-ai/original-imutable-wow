@@ -1,0 +1,80 @@
+[0/1] Running tests...
+Test project /work/build
+      Start  1: Environment variables
+ 1/37 Test  #1: Environment variables ........................   Passed    0.01 sec
+      Start  2: Schedule an event
+ 2/37 Test  #2: Schedule an event ............................   Passed    0.01 sec
+      Start  3: Schedule existing event
+ 3/37 Test  #3: Schedule existing event ......................   Passed    0.01 sec
+      Start  4: Cancel a scheduled event
+ 4/37 Test  #4: Cancel a scheduled event .....................   Passed    0.01 sec
+      Start  5: Cancel non-existing event
+ 5/37 Test  #5: Cancel non-existing event ....................   Passed    0.01 sec
+      Start  6: Reschedule an event
+ 6/37 Test  #6: Reschedule an event ..........................   Passed    0.01 sec
+      Start  7: Reschedule a non-scheduled event
+ 7/37 Test  #7: Reschedule a non-scheduled event .............   Passed    0.01 sec
+      Start  8: Repeat an event (empty map)
+ 8/37 Test  #8: Repeat an event (empty map) ..................   Passed    0.01 sec
+      Start  9: Repeat an event (populated map)
+ 9/37 Test  #9: Repeat an event (populated map) ..............   Passed    0.01 sec
+      Start 10: Schedule event with phase
+10/37 Test #10: Schedule event with phase ....................   Passed    0.01 sec
+      Start 11: Phase helper methods
+11/37 Test #11: Phase helper methods .........................   Passed    0.01 sec
+      Start 12: Cancel event group
+12/37 Test #12: Cancel event group ...........................   Passed    0.01 sec
+      Start 13: Delay all events
+13/37 Test #13: Delay all events .............................   Passed    0.01 sec
+      Start 14: Delay grouped events
+14/37 Test #14: Delay grouped events .........................   Passed    0.01 sec
+      Start 15: Reset map
+15/37 Test #15: Reset map ....................................   Passed    0.01 sec
+      Start 16: Insertion
+16/37 Test #16: Insertion ....................................   Passed    0.01 sec
+      Start 17: Erase
+17/37 Test #17: Erase ........................................   Passed    0.01 sec
+      Start 18: String to uint32
+18/37 Test #18: String to uint32 .............................   Passed    0.01 sec
+      Start 19: String to uint64
+19/37 Test #19: String to uint64 .............................   Passed    0.01 sec
+      Start 20: String to int32
+20/37 Test #20: String to int32 ..............................   Passed    0.01 sec
+      Start 21: String to int64
+21/37 Test #21: String to int64 ..............................   Passed    0.01 sec
+      Start 22: String to smaller integer types
+22/37 Test #22: String to smaller integer types ..............   Passed    0.01 sec
+      Start 23: String to boolean
+23/37 Test #23: String to boolean ............................   Passed    0.01 sec
+      Start 24: String to double
+24/37 Test #24: String to double .............................   Passed    0.01 sec
+      Start 25: TimeTracker: Check if time passed
+25/37 Test #25: TimeTracker: Check if time passed ............   Passed    0.01 sec
+      Start 26: TimeTracker: Reset timer
+26/37 Test #26: TimeTracker: Reset timer .....................   Passed    0.01 sec
+      Start 27: Trinity::unique_trackable_ptr frees memory
+27/37 Test #27: Trinity::unique_trackable_ptr frees memory ...   Passed    0.00 sec
+      Start 28: Trinity::unique_weak_ptr
+28/37 Test #28: Trinity::unique_weak_ptr .....................   Passed    0.01 sec
+      Start 29: Trinity::unique_strong_ref_ptr type casts
+29/37 Test #29: Trinity::unique_strong_ref_ptr type casts ....   Passed    0.00 sec
+      Start 30: Command return pass-through
+30/37 Test #30: Command return pass-through ..................   Passed    0.01 sec
+      Start 31: Command argument parsing
+31/37 Test #31: Command argument parsing .....................   Passed    0.01 sec
+      Start 32: Basic link structure
+32/37 Test #32: Basic link structure .........................   Passed    0.01 sec
+      Start 33: |Hitem validation
+33/37 Test #33: |Hitem validation ............................   Passed    0.01 sec
+      Start 34: |Hachievement validation
+34/37 Test #34: |Hachievement validation .....................   Passed    0.01 sec
+      Start 35: |Htalent validation
+35/37 Test #35: |Htalent validation ..........................   Passed    0.01 sec
+      Start 36: |Hspell validation
+36/37 Test #36: |Hspell validation ...........................   Passed    0.01 sec
+      Start 37: Check generator logic
+37/37 Test #37: Check generator logic ........................   Passed    0.01 sec
+
+100% tests passed, 0 tests failed out of 37
+
+Total Test time (real) =   0.22 sec

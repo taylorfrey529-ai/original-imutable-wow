@@ -1,5 +1,8 @@
-Selecting previously unselected package adduser.
+Selecting previously unselected package 7zip.
 (Reading database ... 4943 files and directories currently installed.)
+Preparing to unpack .../7zip_25.01+dfsg-1~deb13u2_amd64.deb ...
+Unpacking 7zip (25.01+dfsg-1~deb13u2) ...
+Selecting previously unselected package adduser.
 Preparing to unpack .../debs/adduser_3.152_all.deb ...
 Unpacking adduser (3.152) ...
 Selecting previously unselected package binutils-common:amd64.
@@ -534,6 +537,7 @@ Unpacking xz-utils (5.8.1-1+deb13u1) ...
 Selecting previously unselected package zlib1g-dev:amd64.
 Preparing to unpack .../zlib1g-dev_1%3a1.3.dfsg+really1.3.1-1+b1_amd64.deb ...
 Unpacking zlib1g-dev:amd64 (1:1.3.dfsg+really1.3.1-1+b1) ...
+Setting up 7zip (25.01+dfsg-1~deb13u2) ...
 Setting up adduser (3.152) ...
 Setting up binutils-common:amd64 (2.44-3) ...
 Setting up bzip2 (1.0.8-6) ...
@@ -743,6 +747,6 @@ The following packages will be REMOVED:
 0 upgraded, 0 newly installed, 2 to remove and 0 not upgraded.
 2 not fully installed or removed.
 After this operation, 77.8 kB disk space will be freed.
-(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 37937 files and directories currently installed.)
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 37961 files and directories currently installed.)
 Removing default-mysql-server (1.1.1) ...
 Removing mariadb-server-compat (1:11.8.6-0+deb13u1) ...
