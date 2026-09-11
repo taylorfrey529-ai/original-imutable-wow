@@ -53,11 +53,11 @@ Test project /work/build
       Start 26: TimeTracker: Reset timer
 26/37 Test #26: TimeTracker: Reset timer .....................   Passed    0.01 sec
       Start 27: Trinity::unique_trackable_ptr frees memory
-27/37 Test #27: Trinity::unique_trackable_ptr frees memory ...   Passed    0.00 sec
+27/37 Test #27: Trinity::unique_trackable_ptr frees memory ...   Passed    0.01 sec
       Start 28: Trinity::unique_weak_ptr
 28/37 Test #28: Trinity::unique_weak_ptr .....................   Passed    0.01 sec
       Start 29: Trinity::unique_strong_ref_ptr type casts
-29/37 Test #29: Trinity::unique_strong_ref_ptr type casts ....   Passed    0.00 sec
+29/37 Test #29: Trinity::unique_strong_ref_ptr type casts ....   Passed    0.01 sec
       Start 30: Command return pass-through
 30/37 Test #30: Command return pass-through ..................   Passed    0.01 sec
       Start 31: Command argument parsing
@@ -77,4 +77,4 @@ Test project /work/build
 
 100% tests passed, 0 tests failed out of 37
 
-Total Test time (real) =   0.22 sec
+Total Test time (real) =   0.26 sec
