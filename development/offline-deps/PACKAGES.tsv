@@ -1,4 +1,5 @@
 package	version	architecture	filename
+7zip	25.01+dfsg-1~deb13u2	amd64	7zip_25.01+dfsg-1~deb13u2_amd64.deb
 adduser	3.152	all	adduser_3.152_all.deb
 binutils	2.44-3	amd64	binutils_2.44-3_amd64.deb
 binutils-common	2.44-3	amd64	binutils-common_2.44-3_amd64.deb

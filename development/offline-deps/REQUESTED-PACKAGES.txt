@@ -38,3 +38,6 @@ mariadb-server
 mariadb-client
 libmariadb-dev
 libmariadb-dev-compat
+#
+# Archive tooling required by pinned TDB .7z payload
+7zip
