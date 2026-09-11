@@ -16,7 +16,7 @@ RUNDIR="$WORK/mariadb-run"
 TMPDIR_DB="$WORK/mariadb-tmp"
 DBSOCKET="$RUNDIR/mariadb.sock"
 DBPIDFILE="$RUNDIR/mariadb.pid"
-DBLOG="$WORK/mariadb.log"
+DBLOG="$RUNDIR/mariadb.log"
 TDB_DIR="$WORK/tdb"
 LOGS="$WORK/logs"
 CLIENT_DATA="$WORK/data"
@@ -162,8 +162,6 @@ cmake -GNinja -S "$SOURCE" -B "$BUILD" \
   -DBUILD_TESTING=1 \
   > "$WORK/cmake-configure.log" 2>&1
 
-# Reproduce the certified build recipe exactly: full build, tests, then
-# cmake --install. This matches development/ci/trinity-trixie-build.sh.
 phase=compile
 echo "runtime_phase=$phase parallel_jobs=$build_jobs"
 cmake --build "$BUILD" --parallel "$build_jobs" > "$WORK/server-build.log" 2>&1
@@ -180,11 +178,6 @@ AUTH_BIN="$SERVER_BIN_DIR/authserver"
 WORLD_BIN="$SERVER_BIN_DIR/worldserver"
 [[ -x "$AUTH_BIN" && -x "$WORLD_BIN" ]]
 
-# Preserve byte-for-byte reproducibility as a diagnostic, not a functional
-# admission gate. Run #8 proved that the same locked source/tree, toolchain,
-# Debian image, paths, options, tests, and install sequence can produce
-# different SHA-256 values and GNU Build IDs. Runtime admission therefore
-# requires provenance plus ELF/ABI equivalence and the embedded revision.
 phase=binary-reproducibility
 echo "runtime_phase=$phase"
 expected_auth="$(awk '$2 ~ /authserver$/ {print $1}' "$CERTIFIED_SUMS")"
@@ -299,27 +292,33 @@ mariadbd --no-defaults \
   --max-connections=64 &
 db_pid=$!
 for _ in $(seq 1 90); do
-  if mariadb-admin --no-defaults --protocol=TCP --host=127.0.0.1 --port=3306 --user=root ping >/dev/null 2>&1; then
+  if mariadb-admin --no-defaults --protocol=SOCKET --socket="$DBSOCKET" --user=root ping >/dev/null 2>&1; then
     break
   fi
   sleep 1
 done
-mariadb-admin --no-defaults --protocol=TCP --host=127.0.0.1 --port=3306 --user=root ping > "$EVIDENCE/mariadb-tcp-ping.txt"
+mariadb-admin --no-defaults --protocol=SOCKET --socket="$DBSOCKET" --user=root ping > "$EVIDENCE/mariadb-root-socket-ping.txt"
+mariadb --no-defaults --protocol=SOCKET --socket="$DBSOCKET" --user=root -Nse 'SELECT 1;' | grep -Fx 1
 ss -ltnp > "$EVIDENCE/listeners-after-mariadb.txt"
 grep -Eq '127\.0\.0\.1:3306[[:space:]]' "$EVIDENCE/listeners-after-mariadb.txt"
 if grep -Eq '(^|[[:space:]])(0\.0\.0\.0|\*):3306[[:space:]]|\[::\]:3306[[:space:]]' "$EVIDENCE/listeners-after-mariadb.txt"; then
   echo 'MariaDB wildcard listener detected.' >&2
   exit 1
 fi
-echo "mariadb_loopback_3306=PASS"
+echo "mariadb_loopback_3306=LISTEN_PASS"
 
 phase=database-import
 echo "runtime_phase=$phase"
-mariadb --no-defaults --protocol=TCP --host=127.0.0.1 --port=3306 --user=root < "$SOURCE/sql/create/create_mysql.sql"
-mariadb --no-defaults --binary-mode=1 --default-character-set=utf8mb4 --protocol=TCP --host=127.0.0.1 --port=3306 --user=root auth < "$SOURCE/sql/base/auth_database.sql"
-mariadb --no-defaults --binary-mode=1 --default-character-set=utf8mb4 --protocol=TCP --host=127.0.0.1 --port=3306 --user=root characters < "$SOURCE/sql/base/characters_database.sql"
-mariadb --no-defaults --binary-mode=1 --default-character-set=utf8mb4 --protocol=TCP --host=127.0.0.1 --port=3306 --user=root world < "$TDB_SQL"
-mariadb --no-defaults --protocol=TCP --host=127.0.0.1 --port=3306 --user=trinity --password=trinity auth -Nse 'SELECT 1;' | grep -Fx 1
+mariadb --no-defaults --protocol=SOCKET --socket="$DBSOCKET" --user=root < "$SOURCE/sql/create/create_mysql.sql"
+mariadb --no-defaults --binary-mode=1 --default-character-set=utf8mb4 --protocol=SOCKET --socket="$DBSOCKET" --user=root auth < "$SOURCE/sql/base/auth_database.sql"
+mariadb --no-defaults --binary-mode=1 --default-character-set=utf8mb4 --protocol=SOCKET --socket="$DBSOCKET" --user=root characters < "$SOURCE/sql/base/characters_database.sql"
+mariadb --no-defaults --binary-mode=1 --default-character-set=utf8mb4 --protocol=SOCKET --socket="$DBSOCKET" --user=root world < "$TDB_SQL"
+{
+  for db in auth characters world; do
+    mariadb --no-defaults --protocol=TCP --host=127.0.0.1 --port=3306 --user=trinity --password=trinity "$db" -Nse 'SELECT 1;' | grep -Fx 1
+  done
+} > "$EVIDENCE/mariadb-trinity-tcp-check.txt"
+echo "mariadb_trinity_tcp_3306=PASS"
 
 phase=server-config
 echo "runtime_phase=$phase"
@@ -444,6 +443,8 @@ phase=complete
   echo "BINARY_REPRODUCIBILITY=$binary_reproducibility"
   echo 'ARTIFACT_ADMISSION=PASS'
   echo 'MARIADB_BIND=127.0.0.1:3306'
+  echo 'MARIADB_BOOTSTRAP_AUTH=root-via-unix-socket'
+  echo 'MARIADB_RUNTIME_AUTH=trinity-via-loopback-tcp'
   echo 'AUTHSERVER_BIND=127.0.0.1:3724'
   if [[ $world_ready -eq 1 ]]; then
     echo 'WORLDSERVER_BIND=127.0.0.1:8085'
