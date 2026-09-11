@@ -6,6 +6,7 @@ on:
       - development/trinity-trixie-bootstrap
     paths:
       - .github/workflows/trinity-trixie-build.yml
+      - development/ci/trinity-trixie-build.sh
   workflow_dispatch:
 
 permissions:
