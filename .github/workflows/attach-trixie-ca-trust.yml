@@ -1,0 +1,88 @@
+name: Attach Debian Trixie CA trust to offline cache
+
+on:
+  push:
+    branches:
+      - development/trinity-trixie-bootstrap
+    paths:
+      - .github/workflows/attach-trixie-ca-trust.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  attach-ca-trust:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout dependency branch
+        uses: actions/checkout@v4
+        with:
+          ref: development/trinity-trixie-bootstrap
+          fetch-depth: 1
+
+      - name: Download Trixie CA trust packages in clean Debian container
+        run: |
+          set -eux
+          rm -rf "$RUNNER_TEMP/ca-debs"
+          mkdir -p "$RUNNER_TEMP/ca-debs/partial"
+          docker run --rm \
+            -v "$RUNNER_TEMP/ca-debs:/out" \
+            debian:trixie \
+            sh -ec '
+              apt-get update
+              apt-get -y --no-install-recommends \
+                -o Dir::Cache::archives=/out \
+                --download-only install ca-certificates openssl
+            '
+          test -n "$(find "$RUNNER_TEMP/ca-debs" -maxdepth 1 -name 'ca-certificates_*.deb' -print -quit)"
+
+      - name: Merge trust packages and regenerate evidence
+        run: |
+          set -eux
+          DEBS=development/offline-deps/debs
+          mkdir -p "$DEBS"
+          cp -a "$RUNNER_TEMP/ca-debs"/*.deb "$DEBS"/
+          ca_deb="$(find "$DEBS" -maxdepth 1 -name 'ca-certificates_*.deb' -print -quit)"
+          test -n "$ca_deb"
+          test "$(dpkg-deb -f "$ca_deb" Package)" = ca-certificates
+          case "$(dpkg-deb -f "$ca_deb" Architecture)" in all|amd64) ;; *) exit 1 ;; esac
+          if ! grep -Fxq 'ca-certificates' development/offline-deps/REQUESTED-PACKAGES.txt; then
+            sed -i '/^git$/a ca-certificates' development/offline-deps/REQUESTED-PACKAGES.txt
+          fi
+          (
+            cd "$DEBS"
+            sha256sum *.deb | sort -k2 > ../SHA256SUMS
+          )
+          {
+            printf 'package\tversion\tarchitecture\tfilename\n'
+            for deb in "$DEBS"/*.deb; do
+              printf '%s\t%s\t%s\t%s\n' \
+                "$(dpkg-deb -f "$deb" Package)" \
+                "$(dpkg-deb -f "$deb" Version)" \
+                "$(dpkg-deb -f "$deb" Architecture)" \
+                "$(basename "$deb")"
+            done | sort
+          } > development/offline-deps/PACKAGES.tsv
+          {
+            echo 'suite=trixie'
+            echo 'architecture=amd64'
+            echo "generated_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "deb_count=$(find "$DEBS" -maxdepth 1 -name '*.deb' | wc -l)"
+            echo "bytes=$(du -sb "$DEBS" | awk '{print $1}')"
+            echo 'ca_trust=attached'
+          } > development/offline-deps/BUNDLE-METADATA.env
+          sha256sum -c development/offline-deps/SHA256SUMS --ignore-missing
+
+      - name: Commit CA trust cache extension
+        run: |
+          set -eux
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add development/offline-deps
+          if git diff --cached --quiet; then
+            echo 'CA trust already attached.'
+            exit 0
+          fi
+          git commit -m 'Attach Debian Trixie CA trust to offline cache'
+          git push origin HEAD:development/trinity-trixie-bootstrap
