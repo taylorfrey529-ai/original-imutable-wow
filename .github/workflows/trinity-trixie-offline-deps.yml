@@ -1,11 +1,6 @@
 name: TrinityCore Trixie offline dependencies
 
 on:
-  push:
-    branches:
-      - development/trinity-trixie-bootstrap
-    paths-ignore:
-      - development/offline-deps/**
   workflow_dispatch:
 
 permissions:
