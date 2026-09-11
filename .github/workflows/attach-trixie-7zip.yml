@@ -1,0 +1,95 @@
+name: Attach Debian Trixie 7zip to offline cache
+
+on:
+  push:
+    branches:
+      - development/trinity-trixie-bootstrap
+    paths:
+      - .github/workflows/attach-trixie-7zip.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  attach-7zip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout dependency branch
+        uses: actions/checkout@v4
+        with:
+          ref: development/trinity-trixie-bootstrap
+          fetch-depth: 1
+
+      - name: Download Trixie 7zip package
+        run: |
+          set -eux
+          rm -rf "$RUNNER_TEMP/7zip-debs"
+          mkdir -p "$RUNNER_TEMP/7zip-debs/partial"
+          docker run --rm \
+            -v "$RUNNER_TEMP/7zip-debs:/out" \
+            debian:trixie \
+            sh -ec '
+              apt-get update
+              apt-get -y --no-install-recommends \
+                -o Dir::Cache::archives=/out \
+                --download-only install 7zip
+            '
+          test -n "$(find "$RUNNER_TEMP/7zip-debs" -maxdepth 1 -name '7zip_*.deb' -print -quit)"
+
+      - name: Merge 7zip and regenerate package evidence
+        run: |
+          set -eux
+          DEBS=development/offline-deps/debs
+          mkdir -p "$DEBS"
+          cp -a "$RUNNER_TEMP/7zip-debs"/*.deb "$DEBS"/
+          archive_deb="$(find "$DEBS" -maxdepth 1 -name '7zip_*.deb' -print -quit)"
+          test -n "$archive_deb"
+          test "$(dpkg-deb -f "$archive_deb" Package)" = 7zip
+          test "$(dpkg-deb -f "$archive_deb" Architecture)" = amd64
+          if ! grep -Fxq '7zip' development/offline-deps/REQUESTED-PACKAGES.txt; then
+            {
+              cat development/offline-deps/REQUESTED-PACKAGES.txt
+              echo '#'
+              echo '# Archive tooling required by pinned TDB .7z payload'
+              echo '7zip'
+            } > development/offline-deps/REQUESTED-PACKAGES.txt.new
+            mv development/offline-deps/REQUESTED-PACKAGES.txt.new development/offline-deps/REQUESTED-PACKAGES.txt
+          fi
+          (
+            cd "$DEBS"
+            sha256sum *.deb | sort -k2 > ../SHA256SUMS
+            sha256sum -c ../SHA256SUMS
+          )
+          {
+            printf 'package\tversion\tarchitecture\tfilename\n'
+            for deb in "$DEBS"/*.deb; do
+              printf '%s\t%s\t%s\t%s\n' \
+                "$(dpkg-deb -f "$deb" Package)" \
+                "$(dpkg-deb -f "$deb" Version)" \
+                "$(dpkg-deb -f "$deb" Architecture)" \
+                "$(basename "$deb")"
+            done | sort
+          } > development/offline-deps/PACKAGES.tsv
+          {
+            echo 'suite=trixie'
+            echo 'architecture=amd64'
+            echo "generated_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "deb_count=$(find "$DEBS" -maxdepth 1 -name '*.deb' | wc -l)"
+            echo "bytes=$(du -sb "$DEBS" | awk '{print $1}')"
+            echo 'ca_trust=attached'
+            echo 'tdb_archive_tool=7zip'
+          } > development/offline-deps/BUNDLE-METADATA.env
+
+      - name: Commit 7zip cache extension
+        run: |
+          set -eux
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add development/offline-deps
+          if git diff --cached --quiet; then
+            echo '7zip already attached.'
+            exit 0
+          fi
+          git commit -m 'Attach Debian Trixie 7zip for TDB import'
+          git push origin HEAD:development/trinity-trixie-bootstrap
