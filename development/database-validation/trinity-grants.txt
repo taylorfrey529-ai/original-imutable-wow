@@ -1,5 +1,0 @@
-Grants for trinity@localhost
-GRANT USAGE ON *.* TO `trinity`@`localhost` IDENTIFIED BY PASSWORD '*2E5A9BA5495687A5260B4EB339497EE7FE46718D'
-GRANT ALL PRIVILEGES ON `world`.* TO `trinity`@`localhost` WITH GRANT OPTION
-GRANT ALL PRIVILEGES ON `characters`.* TO `trinity`@`localhost` WITH GRANT OPTION
-GRANT ALL PRIVILEGES ON `auth`.* TO `trinity`@`localhost` WITH GRANT OPTION
