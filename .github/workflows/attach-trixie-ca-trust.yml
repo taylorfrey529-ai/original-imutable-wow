@@ -72,7 +72,10 @@ jobs:
             echo "bytes=$(du -sb "$DEBS" | awk '{print $1}')"
             echo 'ca_trust=attached'
           } > development/offline-deps/BUNDLE-METADATA.env
-          sha256sum -c development/offline-deps/SHA256SUMS --ignore-missing
+          (
+            cd "$DEBS"
+            sha256sum -c ../SHA256SUMS
+          )
 
       - name: Commit CA trust cache extension
         run: |
