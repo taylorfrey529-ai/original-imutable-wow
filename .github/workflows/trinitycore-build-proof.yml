@@ -99,29 +99,32 @@ jobs:
           ! ldd "$AUTH" | grep -q 'not found'
           ! ldd "$WORLD" | grep -q 'not found'
 
-      - name: Stage deployable runtime artifact
+      - name: Package deployable runtime artifact
         run: |
           set -eux
           STAGE="$GITHUB_WORKSPACE/development/runtime-artifact"
-          rm -rf "$STAGE"
+          ARCHIVE="$GITHUB_WORKSPACE/development/${ARTIFACT_NAME}.tar.gz"
+          rm -rf "$STAGE" "$ARCHIVE"
           mkdir -p "$STAGE"
           cp -a /opt/trinitycore/. "$STAGE/"
           (
             cd "$STAGE"
             find . -type f -print | LC_ALL=C sort > FILES.txt
             sha256sum bin/authserver bin/worldserver > SERVER-SHA256SUMS
+            tar -czf "$ARCHIVE" .
           )
-          test -x "$STAGE/bin/authserver"
-          test -x "$STAGE/bin/worldserver"
+          test -s "$ARCHIVE"
+          tar -tzf "$ARCHIVE" >/dev/null
+          sha256sum "$ARCHIVE"
 
       - name: Upload deployable runtime artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ARTIFACT_NAME }}
-          path: development/runtime-artifact
+          path: development/${{ env.ARTIFACT_NAME }}.tar.gz
           if-no-files-found: error
           retention-days: 30
-          compression-level: 6
+          compression-level: 0
 
       - name: Commit build proof
         if: github.event_name != 'pull_request'
