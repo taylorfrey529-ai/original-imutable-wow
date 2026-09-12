@@ -1,0 +1,32 @@
+name: WoW 3.3.5a client-data admission contract
+
+on:
+  push:
+    branches:
+      - development/trinity-trixie-bootstrap
+    paths:
+      - CLIENT-DATA-TARGET.lock
+      - development/CLIENT-DATA-GATE.md
+      - development/ci/trinity-wow335-client-data.sh
+      - development/ci/test-trinity-wow335-client-data.sh
+      - .github/workflows/trinity-wow335-client-data-gate.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  client-data-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact contract revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Validate client-data admission contract
+        run: |
+          set -eux
+          bash development/ci/test-trinity-wow335-client-data.sh
