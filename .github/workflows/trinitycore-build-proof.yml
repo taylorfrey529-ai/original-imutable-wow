@@ -6,6 +6,9 @@ on:
       - ci/trinitycore-build-proof
     paths:
       - .github/workflows/trinitycore-build-proof.yml
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -106,6 +109,7 @@ jobs:
           compression-level: 6
 
       - name: Commit build proof
+        if: github.event_name != 'pull_request'
         run: |
           set -eux
           AUTH=/opt/trinitycore/bin/authserver
