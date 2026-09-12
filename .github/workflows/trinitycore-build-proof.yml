@@ -23,38 +23,34 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: debian:trixie
     timeout-minutes: 60
     steps:
-      - name: Install Debian Trixie build dependencies
+      - name: Checkout proof branch
+        uses: actions/checkout@v4
+        with:
+          ref: ci/trinitycore-build-proof
+
+      - name: Build and validate inside Debian Trixie
         run: |
           set -eux
+          mkdir -p "$GITHUB_WORKSPACE/development"
+          cat > "$GITHUB_WORKSPACE/development/build-trinitycore-ci.sh" <<'SCRIPT'
+          #!/usr/bin/env bash
+          set -euxo pipefail
+
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates git cmake ninja-build gcc g++ make pkg-config file \
             libssl-dev libboost-all-dev libmariadb-dev libmariadb-dev-compat \
             libreadline-dev zlib1g-dev libbz2-dev libncurses-dev
 
-      - name: Checkout proof branch
-        uses: actions/checkout@v4
-        with:
-          ref: ci/trinitycore-build-proof
-
-      - name: Checkout exact pinned TrinityCore source
-        run: |
-          set -eux
-          rm -rf /src/TrinityCore
+          rm -rf /src/TrinityCore /build/trinity /opt/trinitycore
           git clone --filter=blob:none --no-checkout https://github.com/TrinityCore/TrinityCore.git /src/TrinityCore
           git -C /src/TrinityCore checkout --detach "$CORE_COMMIT"
           test "$(git -C /src/TrinityCore rev-parse HEAD)" = "$CORE_COMMIT"
           test "$(git -C /src/TrinityCore rev-parse 'HEAD^{tree}')" = "$CORE_TREE"
           test "$(git -C /src/TrinityCore hash-object CMakeLists.txt)" = "$CORE_CMAKE_BLOB"
 
-      - name: Configure server-only release build
-        run: |
-          set -eux
-          rm -rf /build/trinity /opt/trinitycore
           cmake -S /src/TrinityCore -B /build/trinity -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/opt/trinitycore \
@@ -66,15 +62,9 @@ jobs:
             -DBUILD_TESTING=0 \
             -DNOJEM=ON
 
-      - name: Build and install authserver and worldserver
-        run: |
-          set -eux
           cmake --build /build/trinity --target authserver worldserver --parallel 2
           cmake --install /build/trinity
 
-      - name: Bundle runtime libraries not guaranteed by the live workspace
-        run: |
-          set -eux
           mkdir -p /opt/trinitycore/lib
           for pattern in 'libboost_*.so*' 'libreadline.so.*' 'libhistory.so.*' 'libmariadb.so.*'; do
             find /usr/lib /lib -type f -name "$pattern" -print 2>/dev/null || true
@@ -83,9 +73,6 @@ jobs:
             cp -L "$lib" /opt/trinitycore/lib/"$(basename "$lib")"
           done
 
-      - name: Validate native server runtime
-        run: |
-          set -eux
           AUTH=/opt/trinitycore/bin/authserver
           WORLD=/opt/trinitycore/bin/worldserver
           test -x "$AUTH"
@@ -99,13 +86,11 @@ jobs:
           ! ldd "$AUTH" | grep -q 'not found'
           ! ldd "$WORLD" | grep -q 'not found'
 
-      - name: Package deployable runtime artifact
-        run: |
-          set -eux
-          STAGE="$GITHUB_WORKSPACE/development/runtime-artifact"
-          ARCHIVE="$GITHUB_WORKSPACE/development/${ARTIFACT_NAME}.tar.gz"
-          rm -rf "$STAGE" "$ARCHIVE"
-          mkdir -p "$STAGE"
+          STAGE=/workspace/development/runtime-artifact
+          ARCHIVE=/workspace/development/${ARTIFACT_NAME}.tar.gz
+          PROOF=/workspace/development/build-proof
+          rm -rf "$STAGE" "$ARCHIVE" "$PROOF"
+          mkdir -p "$STAGE" "$PROOF"
           cp -a /opt/trinitycore/. "$STAGE/"
           (
             cd "$STAGE"
@@ -115,7 +100,65 @@ jobs:
           )
           test -s "$ARCHIVE"
           tar -tzf "$ARCHIVE" >/dev/null
-          sha256sum "$ARCHIVE"
+          sha256sum "$ARCHIVE" > "$PROOF/ARTIFACT-SHA256SUMS"
+
+          {
+            echo 'result=PASS'
+            echo 'platform=Debian GNU/Linux 13 (trixie) amd64'
+            echo "core_commit=$CORE_COMMIT"
+            echo "core_tree=$CORE_TREE"
+            echo "cmakelists_blob=$CORE_CMAKE_BLOB"
+            echo 'build_type=Release'
+            echo 'servers=authserver,worldserver'
+            echo 'tools=disabled'
+            echo 'scripts=static'
+            echo "github_run_id=$GITHUB_RUN_ID"
+            echo "artifact_name=$ARTIFACT_NAME"
+            echo "cmake=$(cmake --version | head -1)"
+            echo "gcc=$(gcc --version | head -1)"
+            echo "boost=$(dpkg-query -W -f='${Version}' libboost1.83-dev)"
+            echo "readline=$(dpkg-query -W -f='${Version}' libreadline-dev)"
+          } > "$PROOF/RESULT.env"
+          sha256sum "$AUTH" "$WORLD" > "$PROOF/SHA256SUMS"
+          {
+            echo '=== authserver --version ==='
+            "$AUTH" --version
+            echo
+            echo '=== worldserver --version ==='
+            "$WORLD" --version
+          } > "$PROOF/VERSIONS.txt"
+          {
+            echo '=== authserver ==='
+            file "$AUTH"
+            ldd "$AUTH"
+            echo
+            echo '=== worldserver ==='
+            file "$WORLD"
+            ldd "$WORLD"
+          } > "$PROOF/NATIVE-LINKAGE.txt"
+
+          chmod -R a+rX "$STAGE" "$PROOF"
+          chmod a+r "$ARCHIVE"
+          SCRIPT
+          chmod +x "$GITHUB_WORKSPACE/development/build-trinitycore-ci.sh"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -e CORE_COMMIT="$CORE_COMMIT" \
+            -e CORE_TREE="$CORE_TREE" \
+            -e CORE_CMAKE_BLOB="$CORE_CMAKE_BLOB" \
+            -e ARTIFACT_NAME="$ARTIFACT_NAME" \
+            -e GITHUB_RUN_ID="$GITHUB_RUN_ID" \
+            debian:trixie \
+            bash /workspace/development/build-trinitycore-ci.sh
+          rm -f "$GITHUB_WORKSPACE/development/build-trinitycore-ci.sh"
+
+      - name: Verify packaged runtime on host
+        run: |
+          set -eux
+          ARCHIVE="$GITHUB_WORKSPACE/development/${ARTIFACT_NAME}.tar.gz"
+          test -s "$ARCHIVE"
+          tar -tzf "$ARCHIVE" >/dev/null
+          sha256sum -c "$GITHUB_WORKSPACE/development/build-proof/ARTIFACT-SHA256SUMS"
 
       - name: Upload deployable runtime artifact
         uses: actions/upload-artifact@v4
@@ -130,45 +173,6 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           set -eux
-          AUTH=/opt/trinitycore/bin/authserver
-          WORLD=/opt/trinitycore/bin/worldserver
-          rm -rf development/build-proof
-          mkdir -p development/build-proof
-          {
-            echo 'result=PASS'
-            echo 'platform=Debian GNU/Linux 13 (trixie) amd64'
-            echo "core_commit=$CORE_COMMIT"
-            echo "core_tree=$CORE_TREE"
-            echo "cmakelists_blob=$CORE_CMAKE_BLOB"
-            echo 'build_type=Release'
-            echo 'servers=authserver,worldserver'
-            echo 'tools=disabled'
-            echo 'scripts=static'
-            echo "github_run_id=${{ github.run_id }}"
-            echo "artifact_name=$ARTIFACT_NAME"
-            echo "cmake=$(cmake --version | head -1)"
-            echo "gcc=$(gcc --version | head -1)"
-            echo "boost=$(dpkg-query -W -f='${Version}' libboost1.83-dev)"
-            echo "readline=$(dpkg-query -W -f='${Version}' libreadline-dev)"
-          } > development/build-proof/RESULT.env
-          sha256sum "$AUTH" "$WORLD" > development/build-proof/SHA256SUMS
-          {
-            echo '=== authserver --version ==='
-            "$AUTH" --version
-            echo
-            echo '=== worldserver --version ==='
-            "$WORLD" --version
-          } > development/build-proof/VERSIONS.txt
-          {
-            echo '=== authserver ==='
-            file "$AUTH"
-            ldd "$AUTH"
-            echo
-            echo '=== worldserver ==='
-            file "$WORLD"
-            ldd "$WORLD"
-          } > development/build-proof/NATIVE-LINKAGE.txt
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add development/build-proof
