@@ -100,7 +100,10 @@ jobs:
           )
           test -s "$ARCHIVE"
           tar -tzf "$ARCHIVE" >/dev/null
-          sha256sum "$ARCHIVE" > "$PROOF/ARTIFACT-SHA256SUMS"
+          (
+            cd /workspace/development
+            sha256sum "${ARTIFACT_NAME}.tar.gz" > build-proof/ARTIFACT-SHA256SUMS
+          )
 
           {
             echo 'result=PASS'
@@ -158,7 +161,10 @@ jobs:
           ARCHIVE="$GITHUB_WORKSPACE/development/${ARTIFACT_NAME}.tar.gz"
           test -s "$ARCHIVE"
           tar -tzf "$ARCHIVE" >/dev/null
-          sha256sum -c "$GITHUB_WORKSPACE/development/build-proof/ARTIFACT-SHA256SUMS"
+          (
+            cd "$GITHUB_WORKSPACE/development"
+            sha256sum -c build-proof/ARTIFACT-SHA256SUMS
+          )
 
       - name: Upload deployable runtime artifact
         uses: actions/upload-artifact@v4
