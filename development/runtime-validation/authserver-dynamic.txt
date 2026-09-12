@@ -11,7 +11,7 @@ Dynamic section at offset 0x1dacf8 contains 34 entries:
  0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
  0x000000000000001d (RUNPATH)            Library runpath: [/work/install/lib]
  0x000000000000000c (INIT)               0x23000
- 0x000000000000000d (FINI)               0x16d72c
+ 0x000000000000000d (FINI)               0x16d62c
  0x0000000000000019 (INIT_ARRAY)         0x1d0740
  0x000000000000001b (INIT_ARRAYSZ)       152 (bytes)
  0x000000000000001a (FINI_ARRAY)         0x1d07d8
