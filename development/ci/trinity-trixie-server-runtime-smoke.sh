@@ -390,13 +390,30 @@ for _ in $(seq 1 90); do
   sleep 1
 done
 sleep 1
-world_db_connections="$(grep -c 'Connected to MySQL database at 127.0.0.1' "$WORLD_LOG" || true)"
+
+# TrinityCore's current 3.3.5 worldserver does not emit the historical
+# "Connected to MySQL database" line. Prove that each database reached its
+# expected startup checkpoint instead: Auth and Characters complete update
+# validation, while World reaches a concrete effective TDB version after its
+# update manager has finished.
+auth_db_ready=0
+characters_db_ready=0
+world_db_ready=0
+grep -Fq 'Auth database is up-to-date!' "$WORLD_LOG" && auth_db_ready=1
+grep -Fq 'Character database is up-to-date!' "$WORLD_LOG" && characters_db_ready=1
+grep -Fq 'Using World DB: TDB 335.' "$WORLD_LOG" && world_db_ready=1
+world_db_checks=$((auth_db_ready + characters_db_ready + world_db_ready))
+effective_world_tdb="$(sed -n 's/^Using World DB: //p' "$WORLD_LOG" | tail -n 1)"
 {
   echo "world_ready=$world_ready"
   echo "world_exited=$world_exited"
-  echo "world_db_connections=$world_db_connections"
+  echo "auth_db_ready=$auth_db_ready"
+  echo "characters_db_ready=$characters_db_ready"
+  echo "world_db_ready=$world_db_ready"
+  echo "world_db_checks=$world_db_checks"
+  echo "effective_world_tdb=$effective_world_tdb"
 } > "$EVIDENCE/worldserver-runtime.env"
-(( world_db_connections >= 3 ))
+(( world_db_checks == 3 ))
 
 if [[ $world_ready -eq 1 ]]; then
   ss -ltnp > "$EVIDENCE/listeners-worldserver.txt"
@@ -409,7 +426,7 @@ if [[ $world_ready -eq 1 ]]; then
   echo 'worldserver_gate=LISTEN_PASS' >> "$EVIDENCE/worldserver-runtime.env"
   echo "worldserver_loopback_8085=PASS"
 else
-  if grep -Eqi '(dbc|Map\.dbc|DataDir|client data|maps[/ ]|vmaps|mmaps)' "$WORLD_LOG"; then
+  if grep -Eqi '(dbc|Map\.dbc|Map file .* does not exist|DataDir|client data|maps[/ ]|vmaps|mmaps)' "$WORLD_LOG"; then
     echo 'worldserver_gate=EXPECTED_CLIENT_DATA_BLOCK' >> "$EVIDENCE/worldserver-runtime.env"
     echo 'next_dependency=WoW_3.3.5a_12340_extracted_server_data' >> "$EVIDENCE/worldserver-runtime.env"
     echo "worldserver_gate=EXPECTED_CLIENT_DATA_BLOCK"
@@ -453,6 +470,7 @@ phase=complete
     echo 'WORLDSERVER_STATUS=EXPECTED_CLIENT_DATA_BLOCK'
     echo 'NEXT_DEPENDENCY=WoW_3.3.5a_12340_extracted_server_data'
   fi
-  echo "WORLDSERVER_DB_CONNECTIONS=$world_db_connections"
+  echo "WORLDSERVER_DATABASES_READY=auth,characters,world"
+  echo "WORLDSERVER_EFFECTIVE_TDB=$effective_world_tdb"
   echo 'WILDCARD_RUNTIME_LISTENERS=none'
 } | tee "$EVIDENCE/RUNTIME-RESULT.txt"
