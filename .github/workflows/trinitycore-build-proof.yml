@@ -11,6 +11,12 @@ on:
 permissions:
   contents: write
 
+env:
+  CORE_COMMIT: f5f9bac4fa74da42e2dce419309362aede578e9d
+  CORE_TREE: 39b1b4e92c9efc254a239645d1a6478360c8df54
+  CORE_CMAKE_BLOB: cc306ab0ce120d3d5e92d09b33b5c5442a303b6c
+  ARTIFACT_NAME: trinitycore-f5f9bac-linux-x64-runtime
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,7 +29,7 @@ jobs:
           set -eux
           apt-get update
           apt-get install -y --no-install-recommends \
-            ca-certificates git cmake ninja-build gcc g++ make pkg-config \
+            ca-certificates git cmake ninja-build gcc g++ make pkg-config file \
             libssl-dev libboost-all-dev libmariadb-dev libmariadb-dev-compat \
             libreadline-dev zlib1g-dev libbz2-dev libncurses-dev
 
@@ -37,15 +43,15 @@ jobs:
           set -eux
           rm -rf /src/TrinityCore
           git clone --filter=blob:none --no-checkout https://github.com/TrinityCore/TrinityCore.git /src/TrinityCore
-          git -C /src/TrinityCore checkout --detach f5f9bac4fa74da42e2dce419309362aede578e9d
-          test "$(git -C /src/TrinityCore rev-parse HEAD)" = 'f5f9bac4fa74da42e2dce419309362aede578e9d'
-          test "$(git -C /src/TrinityCore rev-parse 'HEAD^{tree}')" = '39b1b4e92c9efc254a239645d1a6478360c8df54'
-          test "$(git -C /src/TrinityCore hash-object CMakeLists.txt)" = 'cc306ab0ce120d3d5e92d09b33b5c5442a303b6c'
+          git -C /src/TrinityCore checkout --detach "$CORE_COMMIT"
+          test "$(git -C /src/TrinityCore rev-parse HEAD)" = "$CORE_COMMIT"
+          test "$(git -C /src/TrinityCore rev-parse 'HEAD^{tree}')" = "$CORE_TREE"
+          test "$(git -C /src/TrinityCore hash-object CMakeLists.txt)" = "$CORE_CMAKE_BLOB"
 
       - name: Configure server-only release build
         run: |
           set -eux
-          rm -rf /build/trinity
+          rm -rf /build/trinity /opt/trinitycore
           cmake -S /src/TrinityCore -B /build/trinity -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/opt/trinitycore \
@@ -54,20 +60,33 @@ jobs:
             -DSCRIPTS=static \
             -DWITH_WARNINGS=0 \
             -DWITH_WARNINGS_AS_ERRORS=0 \
-            -DBUILD_TESTING=0
+            -DBUILD_TESTING=0 \
+            -DNOJEM=ON
 
-      - name: Build authserver and worldserver
+      - name: Build and install authserver and worldserver
         run: |
           set -eux
           cmake --build /build/trinity --target authserver worldserver --parallel 2
+          cmake --install /build/trinity
 
-      - name: Validate native server binaries
+      - name: Bundle runtime libraries not guaranteed by the live workspace
         run: |
           set -eux
-          AUTH=$(find /build/trinity -type f -name authserver -perm -111 -print -quit)
-          WORLD=$(find /build/trinity -type f -name worldserver -perm -111 -print -quit)
-          test -n "$AUTH"
-          test -n "$WORLD"
+          mkdir -p /opt/trinitycore/lib
+          for pattern in 'libboost_*.so*' 'libreadline.so.*' 'libhistory.so.*' 'libmariadb.so.*'; do
+            find /usr/lib /lib -type f -name "$pattern" -print 2>/dev/null || true
+          done | sort -u | while read -r lib; do
+            test -n "$lib" || continue
+            cp -L "$lib" /opt/trinitycore/lib/"$(basename "$lib")"
+          done
+
+      - name: Validate native server runtime
+        run: |
+          set -eux
+          AUTH=/opt/trinitycore/bin/authserver
+          WORLD=/opt/trinitycore/bin/worldserver
+          test -x "$AUTH"
+          test -x "$WORLD"
           "$AUTH" --version
           "$WORLD" --version
           file "$AUTH"
@@ -77,23 +96,34 @@ jobs:
           ! ldd "$AUTH" | grep -q 'not found'
           ! ldd "$WORLD" | grep -q 'not found'
 
+      - name: Upload deployable runtime artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: /opt/trinitycore
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 6
+
       - name: Commit build proof
         run: |
           set -eux
-          AUTH=$(find /build/trinity -type f -name authserver -perm -111 -print -quit)
-          WORLD=$(find /build/trinity -type f -name worldserver -perm -111 -print -quit)
+          AUTH=/opt/trinitycore/bin/authserver
+          WORLD=/opt/trinitycore/bin/worldserver
           rm -rf development/build-proof
           mkdir -p development/build-proof
           {
             echo 'result=PASS'
             echo 'platform=Debian GNU/Linux 13 (trixie) amd64'
-            echo 'core_commit=f5f9bac4fa74da42e2dce419309362aede578e9d'
-            echo 'core_tree=39b1b4e92c9efc254a239645d1a6478360c8df54'
-            echo 'cmakelists_blob=cc306ab0ce120d3d5e92d09b33b5c5442a303b6c'
+            echo "core_commit=$CORE_COMMIT"
+            echo "core_tree=$CORE_TREE"
+            echo "cmakelists_blob=$CORE_CMAKE_BLOB"
             echo 'build_type=Release'
             echo 'servers=authserver,worldserver'
             echo 'tools=disabled'
             echo 'scripts=static'
+            echo "github_run_id=${{ github.run_id }}"
+            echo "artifact_name=$ARTIFACT_NAME"
             echo "cmake=$(cmake --version | head -1)"
             echo "gcc=$(gcc --version | head -1)"
             echo "boost=$(dpkg-query -W -f='${Version}' libboost1.83-dev)"
@@ -120,5 +150,5 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add development/build-proof
-          git commit -m 'Record pinned TrinityCore server build proof'
+          git commit -m 'Record pinned TrinityCore deployable runtime proof'
           git push origin HEAD:ci/trinitycore-build-proof
