@@ -12,8 +12,9 @@ Make the proven WoW `1.0.0.3980-enUS` Wine/QEMU installation reproducible from p
 - Original `Installer.exe`: `a68ace8ae65249d3746b95d43d8f11fd497431ba6056b0e57e337601b5c8158b`
 - Original `Installer Tome 3.mpq`: `2f20692c6163ed52d0718ffe4afcc9340570284cd373ee65ebfb50bcb2847c50`
 - Isolated repaired `Installer Tome 3.mpq`: `0425fb34d51de1388063ad23ec806b7802d7f687effc9cfb85d75de8d6fbf175`
+- Recovered BLP payload: `3180cf7689057002931105b8ad013c740362f22b81d1dc2d879766ac94e5bdab`
 
-The original ISO/media are read-only authorities. The Tome 3 repair must be produced only in a mutable copy.
+The original ISO/media are read-only authorities. The Tome 3 repair is produced only in a mutable copy.
 
 ## Pipeline
 
@@ -39,16 +40,43 @@ The original ISO/media are read-only authorities. The Tome 3 repair must be prod
 
 Automation must never alter CPU multiplier/BCLK, voltage, turbo limits, P-states, MSRs, cpufreq limits, or firmware settings. QEMU TCG CPU utilization may exceed 100% across threads; that is utilization, not clock frequency.
 
-## Current orchestrator
+## Committed automation components
 
-`scripts/install-wow-v1-linux.sh`
+- `scripts/install-wow-v1-linux.sh` — top-level fail-closed orchestrator.
+- `scripts/extract-wow-v1-media.sh` — extracts only into a new mutable directory and refuses a non-empty destination.
+- `scripts/repair-wow-v1-tome3.py` — exact fixed-span repair with original archive, recovered payload, and final repaired archive SHA-256 gates.
+- `scripts/run-wow-v1-v13.sh` — fail-closed wrapper around the proven v13 guest harness.
+- `scripts/watch-wow-v1-install.sh` — QEMU liveness plus byte/file/newest-archive monitoring.
+- `scripts/verify-wow-v1-lane.sh` — preflight validation.
 
-The orchestrator deliberately expects two reviewable helper components rather than embedding opaque media manipulation:
+## Proven v13 runner contract
 
-- `extract-wow-v1-media.sh`
-- `repair-wow-v1-tome3.py`
+A recreated v13 harness is not accepted merely because QEMU boots. It must reproduce these observed gates from the prior successful lane:
 
-It also expects the proven v13 QEMU runner. Until those helpers/runner are committed and tested, the automation lane is **incomplete by design** and must fail closed rather than silently improvise.
+1. Prepared Debian `6.12.96+deb13-amd64` IA32-capable kernel boots under QEMU TCG.
+2. 9P media/runtime share mounts successfully.
+3. Guest Xvfb/XTest is reachable before Wine starts.
+4. Durable Wine 11.17 WoW64 prefix reaches the known populated state; the prior restored run observed 854 `syswow64` files.
+5. PE32 smoke gate exits `42`.
+6. Installer launcher advances.
+7. Native Win32 control helper emits `CONTROL_SEQUENCE_PASS` after the authorized sequence: Install -> Agree -> skip DirectX replacement -> destination OK.
+8. Destination tree shows real byte growth under a live QEMU PID.
+9. The repaired Tome 3 hash remains exactly `0425fb34d51de1388063ad23ec806b7802d7f687effc9cfb85d75de8d6fbf175`.
+10. No CPU clock, multiplier, voltage, turbo-limit, P-state, cpufreq, or MSR tuning is performed.
+
+The historical `run-tcg-wow-installer-start-v13.sh` source did not survive the runtime boundary. The wrapper therefore reports **BLOCKED** if that harness is absent instead of fabricating an unverified replacement.
+
+## Current local preflight status
+
+At the latest validation checkpoint:
+
+- immutable split ISO parts present: 11/11;
+- repository helper syntax: PASS;
+- Python repair helper compilation: PASS;
+- local ISO extraction backend: BLOCKED until `7z` or `bsdtar` is available (or a reviewed bundled extractor is added);
+- historical proven v13 harness source: BLOCKED / absent from durable storage.
+
+Those blockers are explicit and are not installer failures.
 
 ## Expected clean runtime
 
