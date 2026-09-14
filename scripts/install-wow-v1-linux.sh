@@ -12,7 +12,10 @@ MEDIA=${MEDIA:-$STATE/media-original}
 REPAIRED=${REPAIRED:-$STATE/media-repaired-v1}
 PREFIX=${PREFIX:-$STATE/wine-prefix}
 EVIDENCE=${EVIDENCE:-$STATE/evidence}
-RUNNER=${RUNNER:-$ROOT/ia32-kernel-handoff/run-tcg-wow-installer-start-v13.sh}
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+EXTRACT_HELPER=${EXTRACT_HELPER:-$SCRIPT_DIR/extract-wow-v1-media.sh}
+REPAIR_HELPER=${REPAIR_HELPER:-$SCRIPT_DIR/repair-wow-v1-tome3.py}
+RUNNER=${RUNNER:-$SCRIPT_DIR/run-wow-v1-v13.sh}
 
 ISO_SHA256=4a237e2a3a4eed78024681c48979492e80d230c6bcad0a881dbb552449361e57
 ORIGINAL_INSTALLER_SHA256=a68ace8ae65249d3746b95d43d8f11fd497431ba6056b0e57e337601b5c8158b
@@ -26,8 +29,8 @@ require_hash(){ local f=$1 want=$2 got; got=$(sha "$f"); [[ $got == "$want" ]] |
 
 # Hard safety invariant: do not permit this lane to tune host/guest clocks or voltage.
 for cmd in cpupower turbostat wrmsr rdmsr x86_energy_perf_policy; do
-  if grep -R -E "(^|[^[:alnum:]_])${cmd}([^[:alnum:]_]|$)" "$ROOT/ia32-kernel-handoff" 2>/dev/null | grep -v NO-OVERCLOCK-POLICY.md >/dev/null; then
-    log "Refusing to run: CPU tuning command found in installer harness: $cmd"; exit 21
+  if grep -R -E "(^|[^[:alnum:]_])${cmd}([^[:alnum:]_]|$)" "$SCRIPT_DIR" 2>/dev/null | grep -v 'No-overclock invariant' >/dev/null; then
+    log "Refusing to run: CPU tuning command found in installer scripts: $cmd"; exit 21
   fi
 done
 
@@ -37,10 +40,6 @@ if [[ ! -f "$ISO" ]]; then
 fi
 require_hash "$ISO" "$ISO_SHA256"
 
-# Extraction and the isolated Tome3 repair are delegated to separately reviewable helpers.
-# They must be idempotent and must write only under STATE.
-EXTRACT_HELPER=${EXTRACT_HELPER:-$ROOT/ia32-kernel-handoff/extract-wow-v1-media.sh}
-REPAIR_HELPER=${REPAIR_HELPER:-$ROOT/ia32-kernel-handoff/repair-wow-v1-tome3.py}
 [[ -x "$EXTRACT_HELPER" ]] || { log "Missing executable extraction helper: $EXTRACT_HELPER"; exit 22; }
 [[ -f "$REPAIR_HELPER" ]] || { log "Missing repair helper: $REPAIR_HELPER"; exit 23; }
 
@@ -59,8 +58,6 @@ require_hash "$REPAIRED/Installer Tome 3.mpq" "$REPAIRED_TOME3_SHA256"
 
 [[ -x "$RUNNER" ]] || { log "Missing v13 runner: $RUNNER"; exit 24; }
 
-export WOW_MEDIA="$REPAIRED"
-export WINEPREFIX="$PREFIX"
-export WOW_INSTALL_EVIDENCE="$EVIDENCE"
+export ROOT STATE WOW_MEDIA="$REPAIRED" WINEPREFIX="$PREFIX" WOW_INSTALL_EVIDENCE="$EVIDENCE"
 log "Launching v13 installer; repaired media verified and immutable originals untouched"
 exec "$RUNNER"
