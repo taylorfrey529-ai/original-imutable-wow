@@ -12,6 +12,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <sys/time.h>
 #include <unordered_map>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -311,6 +312,10 @@ int open_listener(const Config& config) {
         close(fd);
         return -1;
     }
+    // Keep shutdown deterministic even when no client is connecting. A signal
+    // handler alone cannot reliably wake a blocking accept() on every libc.
+    timeval accept_timeout{1, 0};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &accept_timeout, sizeof(accept_timeout));
     return fd;
 }
 
@@ -370,7 +375,7 @@ int main(int argc, char** argv) {
         socklen_t peer_length = sizeof(peer);
         const int client = accept(listener, reinterpret_cast<sockaddr*>(&peer), &peer_length);
         if (client < 0) {
-            if (errno == EINTR) continue;
+            if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
             if (!g_running) break;
             std::cerr << "accept failed: " << std::strerror(errno) << '\n';
             continue;
