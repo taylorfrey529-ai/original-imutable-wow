@@ -166,8 +166,9 @@ jobs:
             sha256sum -c build-proof/ARTIFACT-SHA256SUMS
           )
 
-      - name: Upload deployable runtime artifact
+      - name: Upload deployable runtime artifact (best effort)
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: ${{ env.ARTIFACT_NAME }}
           path: development/${{ env.ARTIFACT_NAME }}.tar.gz
