@@ -1,0 +1,5 @@
+=== authserver --version ===
+TrinityCore rev. f5f9bac4fa74 2026-09-10 14:31:15 +0200 (f5f9bac4fa74 branch) (Linux, x86_64, Release, Static)
+
+=== worldserver --version ===
+TrinityCore rev. f5f9bac4fa74 2026-09-10 14:31:15 +0200 (f5f9bac4fa74 branch) (Linux, x86_64, Release, Static)
