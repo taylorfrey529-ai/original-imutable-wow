@@ -1,0 +1,45 @@
+name: Agents of ChatGPT agent realm
+
+on:
+  push:
+    branches:
+      - development/agents-of-chatgpt-realm-v1
+    paths:
+      - development/agents-of-chatgpt-realm/**
+      - .github/workflows/agents-of-chatgpt-realm.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - development/agents-of-chatgpt-realm/**
+      - .github/workflows/agents-of-chatgpt-realm.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compile dependency-free server
+        run: |
+          set -eux
+          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic \
+            development/agents-of-chatgpt-realm/src/server.cpp \
+            -pthread -o /tmp/agent-realm
+
+      - name: Run protocol smoke test
+        run: |
+          set -eux
+          python3 development/agents-of-chatgpt-realm/tests/smoke_test.py \
+            --server /tmp/agent-realm
+
+      - name: Check command surface
+        run: |
+          set -eux
+          /tmp/agent-realm --help
