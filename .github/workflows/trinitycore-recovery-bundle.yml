@@ -18,6 +18,7 @@ env:
   TDB_TAG: TDB335.25101
   TDB_ASSET: TDB_full_world_335.25101_2025_10_21.7z
   BUNDLE: trinitycore-335-f5f9bac-recovery-bundle.tar.gz
+  CHUNK_MIB: "230"
 
 jobs:
   build:
@@ -137,22 +138,128 @@ jobs:
             bash /workspace/recovery/build.sh
           rm -f "$GITHUB_WORKSPACE/recovery/build.sh"
 
-      - name: Verify bundle envelope
+      - name: Prepare verified transfer parts
         run: |
-          set -eux
+          set -euxo pipefail
           cd recovery
           sha256sum -c BUNDLE.sha256
           tar -tzf "$BUNDLE" >/dev/null
           stat -c 'bytes=%s file=%n' "$BUNDLE"
-          test "$(stat -c %s "$BUNDLE")" -lt 251658240
 
-      - name: Upload recovery bundle
+          rm -rf parts
+          mkdir -p parts
+          split -b "${CHUNK_MIB}M" -d -a 3 "$BUNDLE" "parts/${BUNDLE}.part."
+
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          bundle = Path(os.environ["BUNDLE"])
+          chunk_bytes = int(os.environ["CHUNK_MIB"]) * 1024 * 1024
+          hard_limit = 256 * 1024 * 1024
+
+          def digest(path: Path) -> str:
+              h = hashlib.sha256()
+              with path.open("rb") as f:
+                  for block in iter(lambda: f.read(1024 * 1024), b""):
+                      h.update(block)
+              return h.hexdigest()
+
+          parts_dir = Path("parts")
+          parts = []
+          for index, part_path in enumerate(sorted(parts_dir.glob(f"{bundle.name}.part.*"))):
+              size = part_path.stat().st_size
+              if size >= hard_limit:
+                  raise SystemExit(f"part exceeds hard transport ceiling: {part_path} ({size})")
+              parts.append({
+                  "index": index,
+                  "name": part_path.name,
+                  "size": size,
+                  "sha256": digest(part_path),
+              })
+
+          if not parts:
+              raise SystemExit("no transfer parts were created")
+          if len(parts) > 4:
+              raise SystemExit(f"unexpected part count {len(parts)}; add upload steps before retrying")
+
+          manifest = {
+              "schema_version": 1,
+              "source_kind": "file",
+              "source_name": bundle.name,
+              "logical_name": bundle.name,
+              "logical_size": bundle.stat().st_size,
+              "logical_sha256": digest(bundle),
+              "chunk_size_bytes": chunk_bytes,
+              "hard_transport_limit_bytes": hard_limit,
+              "parts": parts,
+          }
+          Path("manifest.json").write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+          print(json.dumps(manifest, indent=2))
+          PY
+
+          python3 - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          m = json.loads(Path("manifest.json").read_text(encoding="utf-8"))
+          total = 0
+          for p in m["parts"]:
+              part_path = Path("parts") / p["name"]
+              h = hashlib.sha256(part_path.read_bytes()).hexdigest()
+              assert part_path.stat().st_size == p["size"], p["name"]
+              assert h == p["sha256"], p["name"]
+              total += p["size"]
+          assert total == m["logical_size"], (total, m["logical_size"])
+          print(f"verified_parts={len(m['parts'])} bytes={total}")
+          PY
+
+      - name: Upload recovery metadata
         uses: actions/upload-artifact@v4
         with:
-          name: trinitycore-335-f5f9bac-recovery-bundle
+          name: trinitycore-335-f5f9bac-recovery-metadata
           path: |
-            recovery/${{ env.BUNDLE }}
+            recovery/manifest.json
             recovery/BUNDLE.sha256
           if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+      - name: Upload recovery part 000
+        uses: actions/upload-artifact@v4
+        with:
+          name: trinitycore-335-f5f9bac-recovery-part-000
+          path: recovery/parts/${{ env.BUNDLE }}.part.000
+          if-no-files-found: ignore
+          retention-days: 7
+          compression-level: 0
+
+      - name: Upload recovery part 001
+        uses: actions/upload-artifact@v4
+        with:
+          name: trinitycore-335-f5f9bac-recovery-part-001
+          path: recovery/parts/${{ env.BUNDLE }}.part.001
+          if-no-files-found: ignore
+          retention-days: 7
+          compression-level: 0
+
+      - name: Upload recovery part 002
+        uses: actions/upload-artifact@v4
+        with:
+          name: trinitycore-335-f5f9bac-recovery-part-002
+          path: recovery/parts/${{ env.BUNDLE }}.part.002
+          if-no-files-found: ignore
+          retention-days: 7
+          compression-level: 0
+
+      - name: Upload recovery part 003
+        uses: actions/upload-artifact@v4
+        with:
+          name: trinitycore-335-f5f9bac-recovery-part-003
+          path: recovery/parts/${{ env.BUNDLE }}.part.003
+          if-no-files-found: ignore
           retention-days: 7
           compression-level: 0
