@@ -196,7 +196,7 @@ jobs:
               "hard_transport_limit_bytes": hard_limit,
               "parts": parts,
           }
-          Path("manifest.json").write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+          Path("manifest.json").write_text(json.dumps(manifest, indent=2) + chr(10), encoding="utf-8")
           print(json.dumps(manifest, indent=2))
           PY
 
