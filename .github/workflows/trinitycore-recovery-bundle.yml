@@ -79,15 +79,16 @@ jobs:
             cp -L "$lib" /opt/trinitycore/lib/"$(basename "$lib")"
           done
 
-          mkdir -p /bundle/install /bundle/sql /bundle/tdb /bundle/evidence
+          mkdir -p /bundle/install /bundle/source /bundle/tdb /bundle/evidence
           cp -a /opt/trinitycore/. /bundle/install/
-          cp /src/TrinityCore/sql/base/auth_database.sql /bundle/sql/
-          cp /src/TrinityCore/sql/base/characters_database.sql /bundle/sql/
-          cp /src/TrinityCore/sql/create/create_mysql.sql /bundle/sql/
+          cp -a /src/TrinityCore/sql /bundle/source/
 
           TDB_URL="https://github.com/TrinityCore/TrinityCore/releases/download/${TDB_TAG}/${TDB_ASSET}"
           curl -fL --retry 4 --retry-delay 3 "$TDB_URL" -o "/bundle/tdb/${TDB_ASSET}"
           7z t "/bundle/tdb/${TDB_ASSET}"
+          7z x -y "/bundle/tdb/${TDB_ASSET}" -o/bundle/tdb
+          test -s /bundle/tdb/TDB_full_world_335.25101_2025_10_21.sql
+          rm -f "/bundle/tdb/${TDB_ASSET}"
 
           {
             echo "core_commit=$CORE_COMMIT"
@@ -105,7 +106,7 @@ jobs:
 
           (
             cd /bundle
-            find install sql tdb evidence -type f ! -name SHA256SUMS -print0 \
+            find install source tdb evidence -type f ! -name SHA256SUMS -print0 \
               | LC_ALL=C sort -z | xargs -0 sha256sum > evidence/SHA256SUMS
           )
 
