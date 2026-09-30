@@ -1,0 +1,100 @@
+name: TrinityCore Trixie offline dependencies
+
+on:
+  push:
+    branches:
+      - development/trinity-trixie-bootstrap
+    paths-ignore:
+      - development/offline-deps/**
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cache-missing-host-deps:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    steps:
+      - name: Bootstrap Debian Trixie job tools
+        run: |
+          set -eux
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
+
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: development/trinity-trixie-bootstrap
+
+      - name: Download only the missing host component packages
+        run: |
+          set -eux
+          rm -rf /bundle
+          mkdir -p /bundle/debs
+          cd /bundle/debs
+          apt-get download \
+            libboost-atomic1.83-dev \
+            libboost-atomic1.83.0 \
+            libboost-chrono1.83-dev \
+            libboost-chrono1.83.0t64 \
+            libboost-date-time1.83-dev \
+            libboost-date-time1.83.0 \
+            libboost-filesystem1.83-dev \
+            libboost-locale1.83-dev \
+            libboost-program-options1.83-dev \
+            libboost-regex1.83-dev \
+            libboost-regex1.83.0 \
+            libboost-serialization1.83-dev \
+            libboost-serialization1.83.0 \
+            libboost-system1.83-dev \
+            libboost-system1.83.0 \
+            libboost-thread1.83-dev \
+            libncurses-dev \
+            libreadline-dev
+
+      - name: Verify exact Debian Trixie package family
+        run: |
+          set -eux
+          for deb in /bundle/debs/libboost*.deb; do
+            dpkg-deb -f "$deb" Version | grep -Fx '1.83.0-4.2'
+          done
+          dpkg-deb -f /bundle/debs/libncurses-dev_*_amd64.deb Version | grep -Fx '6.5+20250216-2'
+          dpkg-deb -f /bundle/debs/libreadline-dev_*_amd64.deb Version | grep -Fx '8.2-6'
+
+      - name: Generate package evidence
+        run: |
+          set -eux
+          rm -rf development/offline-deps
+          mkdir -p development/offline-deps/debs
+          cp -a /bundle/debs/*.deb development/offline-deps/debs/
+          (
+            cd development/offline-deps/debs
+            sha256sum *.deb | sort -k2 > ../SHA256SUMS
+          )
+          {
+            echo -e 'package\tversion\tarchitecture\tfilename'
+            for deb in development/offline-deps/debs/*.deb; do
+              printf '%s\t%s\t%s\t%s\n' \
+                "$(dpkg-deb -f "$deb" Package)" \
+                "$(dpkg-deb -f "$deb" Version)" \
+                "$(dpkg-deb -f "$deb" Architecture)" \
+                "$(basename "$deb")"
+            done | sort
+          } > development/offline-deps/PACKAGES.tsv
+          du -sh development/offline-deps
+
+      - name: Commit offline dependency cache to development branch
+        run: |
+          set -eux
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add development/offline-deps
+          if git diff --cached --quiet; then
+            echo 'Dependency cache already current.'
+            exit 0
+          fi
+          git commit -m 'Cache Trixie TrinityCore offline dependencies'
+          git push origin HEAD:development/trinity-trixie-bootstrap
