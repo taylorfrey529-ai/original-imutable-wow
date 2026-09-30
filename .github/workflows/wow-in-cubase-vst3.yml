@@ -1,0 +1,55 @@
+name: WoW in Cubase VST3
+
+on:
+  pull_request:
+    paths:
+      - 'cubase-vst3/**'
+      - '.github/workflows/wow-in-cubase-vst3.yml'
+  workflow_dispatch:
+
+jobs:
+  build-windows-x64:
+    runs-on: windows-2025
+    steps:
+      - name: Checkout wrapper
+        uses: actions/checkout@v4
+
+      - name: Clone official Steinberg VST3 SDK
+        shell: pwsh
+        run: git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git vst3sdk
+
+      - name: Configure
+        shell: pwsh
+        run: >
+          cmake -S cubase-vst3 -B build -A x64
+          -DVST3_SDK_ROOT="$pwd/vst3sdk"
+          -DSMTG_CREATE_PLUGIN_LINK=0
+          -DSMTG_RUN_VST_VALIDATOR=ON
+
+      - name: Build and validate
+        shell: pwsh
+        run: cmake --build build --config Release --target WoWInCubase
+
+      - name: Locate VST3
+        id: locate
+        shell: pwsh
+        run: |
+          $p = Get-ChildItem -Path build -Recurse -Filter WoWInCubase.vst3 | Select-Object -First 1
+          if (-not $p) { throw "WoWInCubase.vst3 not found" }
+          "path=$($p.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "VST3 bundle: $($p.FullName)"
+
+      - name: Package VST3
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifact | Out-Null
+          Copy-Item -Recurse -Force "${{ steps.locate.outputs.path }}" "artifact/WoWInCubase.vst3"
+          Compress-Archive -Path "artifact/WoWInCubase.vst3" -DestinationPath "WoWInCubase-win64-v0.1.0.zip" -Force
+          Get-FileHash "WoWInCubase-win64-v0.1.0.zip" -Algorithm SHA256
+
+      - name: Upload VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: WoWInCubase-win64-v0.1.0
+          path: WoWInCubase-win64-v0.1.0.zip
+          if-no-files-found: error
